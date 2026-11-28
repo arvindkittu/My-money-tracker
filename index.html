@@ -689,6 +689,14 @@ body{overflow:hidden;overflow:clip}
 #dueBox .ask{margin-top:0;padding-top:0;border-top:0}
 #dueBox .ask p{font-size:13px;line-height:1.35;color:#cfcfcf}
 #dueBox .ask .an{background:#2c2c2e;color:#e5e5ea}
+/* net worth over time, in a sheet opened from the Home line */
+.nwHead{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:4px 0 14px}
+.nwHead small{color:#8e8e93;font-size:12px}
+.nwHead b{font-size:34px;font-weight:600;letter-spacing:-.3px;color:#fff}
+.nwScroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -24px;padding:0 24px;scrollbar-width:none}
+.nwScroll::-webkit-scrollbar{display:none}
+.nwScroll svg{display:block}
+.nwFoot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:12px;color:#8e8e93}
 </style></head><body>
 <div id="stage"><header>
 <button id="walletBtn" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h11v3M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6a2 2 0 0 1-2-1zM16 13.5h2"/></svg></button>
@@ -718,7 +726,7 @@ body{overflow:hidden;overflow:clip}
 <label class="menu" id="impL">Import Data<input type="file" id="imp" accept=".json,application/json" hidden></label>
 <button class="menu" id="lo" hidden>Log Out</button>
 <button class="menu red" id="er">Erase Data</button>
-</div><div class="ver">v2.3.46</div></section>
+</div><div class="ver">v2.3.47</div></section>
 
 <section class="page" id="search"><div class="top"><button data-close aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input id="sq" class="fi sin" type="search" placeholder="Search description, category or amount" autocomplete="off" autocapitalize="off" enterkeyhint="search"></div>
 <div class="seg" id="sType"><button data-s="all" class="on">All</button><button data-s="expense">Expense</button><button data-s="income">Income</button></div>
