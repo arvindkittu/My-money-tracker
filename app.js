@@ -1087,6 +1087,16 @@ function renderLoanDetail(el, l) {
 
 /* ---------- Actions on a loan ---------- */
 // The EMIs due today or earlier that are not answered yet. "Yes" records the EMI and its expense on the due day; "Not yet" hides the question until tomorrow.
+// Loan EMIs due in the next few days. Today's and overdue ones are handled by the question above.
+function renderSoon() {
+  const box = $("#soonBox"); if (!box) return;
+  const days = 7, t = today(), lim = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) + days));
+  const items = S.loans.filter(l => l.kind === "emi" && !l.cleared && l.done < l.n && l.start && ldNext(l) > t && ldNext(l) <= lim).map(l => ({ l, d: ldNext(l) })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  if (!items.length) { box.innerHTML = ""; return; }
+  const total = items.reduce((s, x) => s + x.l.emi, 0);
+  box.innerHTML = '<div class="soonCard"><div class="soonTop"><small>Due soon</small><small>' + sfmt(total) + " in the next " + days + " days</small></div>" +
+    items.map(({ l, d }) => '<div class="soonRow"><div class="badge">' + d.slice(8) + "<small>" + mname(d, { month: "short" }).toUpperCase() + '</small></div><span class="soonName">' + esc(l.name) + '</span><span class="soonAmt">' + sfmt(l.emi) + "</span></div>").join("") + "</div>";
+}
 function renderDue() {
   const box = $("#dueBox"); if (!box) return;
   const t = today();
@@ -2059,11 +2069,12 @@ function renderGreet() {
   if (nmEl) nmEl.textContent = "Good " + part + (nm ? ", " + nm : "") + " ✎"; // the greeting sits in the profile section, and the name stays editable from it
   if (nwEl) nwEl.innerHTML = "Your Current Net worth is : <em>" + sfmt(nw) + '</em> <i class="chev" style="font-size:15px;font-style:normal">›</i>';
 }
-(function () { const r = render; render = function () { r.apply(this, arguments); renderGreet(); renderDue(); }; })();
+(function () { const r = render; render = function () { r.apply(this, arguments); renderGreet(); renderDue(); renderSoon(); }; })();
 setInterval(renderGreet, 60000);
 renderGreet();
-setInterval(renderDue, 60000);
+setInterval(() => { renderDue(); renderSoon(); }, 60000);
 renderDue();
+renderSoon();
 $("#dueBox").onclick = e => { // the Yes and Not yet answers
   const y = e.target.closest("[data-due-yes]"), n = e.target.closest("[data-due-no]");
   if (y) payDueEmi(y.dataset.dueYes, y.dataset.due);
