@@ -1086,6 +1086,27 @@ function renderLoanDetail(el, l) {
 }
 
 /* ---------- Actions on a loan ---------- */
+// The EMIs due today or earlier that are not answered yet. "Yes" records the EMI and its expense on the due day; "Not yet" hides the question until tomorrow.
+function renderDue() {
+  const box = $("#dueBox"); if (!box) return;
+  const t = today();
+  const items = S.loans.filter(l => l.kind === "emi" && !l.cleared && l.done < l.n && l.start && ldNext(l) <= t && l.hold !== t).map(l => ({ l, d: ldNext(l) })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  box.innerHTML = items.map(({ l, d }) => '<div class="dueCard"><div class="ask"><p>' + sfmt(l.emi) + " EMI for " + esc(l.name) + (d === t ? " is due today." : " was due " + ldFmtD(d) + ".") + ' Did you pay it?</p><div class="ab"><button class="ay" data-due-yes="' + esc(l.id) + '" data-due="' + d + '">Yes</button><button class="an" data-due-no="' + esc(l.id) + '">Not yet</button></div></div></div>').join("");
+}
+function payDueEmi(lid, due) { // the Yes answer: records the EMI for its due day, with the expense it adds
+  const l = S.loans.find(x => x.id === lid);
+  if (!l || l.kind !== "emi" || l.cleared || l.done >= l.n || ldNext(l) !== due) return; // already answered, or the schedule has moved on
+  const pre = l.done, xid = crypto.randomUUID();
+  l.done += 1; l.u = Date.now();
+  S.tx.push({ id: xid, type: "expense", amount: l.emi, date: due, note: l.name + " EMI", cat: "EMI", u: Date.now() });
+  l.pays = (l.pays || []).concat([{ id: crypto.randomUUID(), amt: l.emi, date: due, note: "", t: "emi", pre, exp: "yes", tx: xid }]);
+  if (l.done >= l.n) l.cleared = true;
+  save(); renderIns(); render();
+}
+function holdDueEmi(lid) { // "Not yet": nothing is recorded, and the question comes back tomorrow
+  const l = S.loans.find(x => x.id === lid); if (!l) return;
+  l.hold = today(); l.u = Date.now(); save(); renderDue();
+}
 function lnPayEmi(id) { // pays the EMI that is due
   const l = S.loans.find(x => x.id === id); if (!l || l.kind !== "emi" || l.done >= l.n) return;
   const pre = l.done;
@@ -1974,6 +1995,13 @@ function renderGreet() {
   if (nmEl) nmEl.textContent = "Good " + part + (nm ? ", " + nm : "") + " ✎"; // the greeting sits in the profile section, and the name stays editable from it
   if (nwEl) nwEl.innerHTML = "Your Current Net worth is : <em>" + sfmt(nw) + "</em>";
 }
-(function () { const r = render; render = function () { r.apply(this, arguments); renderGreet(); }; })();
+(function () { const r = render; render = function () { r.apply(this, arguments); renderGreet(); renderDue(); }; })();
 setInterval(renderGreet, 60000);
 renderGreet();
+setInterval(renderDue, 60000);
+renderDue();
+$("#dueBox").onclick = e => { // the Yes and Not yet answers
+  const y = e.target.closest("[data-due-yes]"), n = e.target.closest("[data-due-no]");
+  if (y) payDueEmi(y.dataset.dueYes, y.dataset.due);
+  else if (n) holdDueEmi(n.dataset.dueNo);
+};
