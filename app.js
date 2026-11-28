@@ -1938,6 +1938,15 @@ render();
 runRecurring();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// A newer version was saved in the background: offer a refresh instead of changing the screen under the user
+function showUpdateBar() {
+  if (document.getElementById("updBar")) return;
+  const bar = document.createElement("div"); bar.id = "updBar"; bar.setAttribute("role", "status");
+  bar.innerHTML = '<span>New version ready</span><button type="button">Refresh</button>';
+  bar.querySelector("button").onclick = () => location.reload();
+  document.body.appendChild(bar); setTimeout(() => bar.remove(), 20000);
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "updated") showUpdateBar(); });
 
 /* v2.3.23: tapping a savings entry opens it for editing */
 document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-sedit]"); if (t && savGid) openMoney(savGid, t.dataset.sedit); });
