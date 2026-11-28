@@ -1984,6 +1984,70 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
 document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-sedit]"); if (t && savGid) openMoney(savGid, t.dataset.sedit); });
 
 /* home greeting: time of day in IST, the profile name, and net worth (savings held minus loans still to pay) */
+/* ---------- Net worth over time ---------- */
+// What one loan owed on day E. now = true gives today's figure, the same one the Home line shows.
+// Loans count from their first EMI, or from their first payment for flexible loans, because the app does not store when a loan was taken.
+function nwOwed(l, E, now) {
+  if (now) return l.cleared ? 0 : ldRem(l);
+  const pays = l.pays || [];
+  if (l.kind === "emi") {
+    if (!l.start || E < l.start) return 0;
+    const cp = pays.find(p => p.t === "close");
+    if (l.cleared && cp && cp.date <= E) return 0;
+    let due = 0; while (due < l.n && ldAdd(l.start, due) <= E) due++;
+    return Math.max(0, (l.n - Math.min(l.done, due)) * l.emi);
+  }
+  if (!pays.length) return 0;
+  const first = pays.reduce((m, p) => (p.date < m ? p.date : m), pays[0].date), last = pays.reduce((m, p) => (p.date > m ? p.date : m), pays[0].date);
+  if (E < first || (l.cleared && last <= E)) return 0;
+  return Math.max(0, r2(l.amt - pays.filter(p => p.date <= E).reduce((s, p) => s + p.amt, 0)));
+}
+// Savings at day E: the goal entries up to that day. Today's figure is the sum of the goals' saved amounts, as on Home.
+function nwSaved(E, now) {
+  const goals = S.goals || [];
+  if (now) return goals.reduce((t, g) => t + (g.saved || 0), 0);
+  const ids = new Set(goals.map(g => g.id));
+  return (S.gent || []).reduce((s, e) => (ids.has(e.gid) && e.date <= E ? s + gSigned(e) : s), 0);
+}
+function netAt(E, now) { return r2(nwSaved(E, now) - (S.loans || []).reduce((t, l) => t + nwOwed(l, E, now), 0)); }
+// One point per month, from the first month with any data up to this month, which ends on today's figure
+function netWorthSeries() {
+  const t = today(), cur = t.slice(0, 7), dates = [];
+  (S.gent || []).forEach(e => dates.push(e.date));
+  (S.loans || []).forEach(l => { if (l.kind === "emi" && l.start) dates.push(l.start); else (l.pays || []).forEach(p => dates.push(p.date)); });
+  if (!dates.length) return [{ ym: cur, v: netAt(t, true) }];
+  const first = dates.reduce((m, d) => (d < m ? d : m)).slice(0, 7), out = [];
+  let y = +first.slice(0, 4), m = +first.slice(5, 7);
+  while (y * 100 + m <= +cur.slice(0, 4) * 100 + +cur.slice(5, 7)) {
+    const ym = y + "-" + pad(m), now = ym === cur;
+    out.push({ ym, v: netAt(now ? t : ym + "-" + pad(new Date(y, m, 0).getDate()), now) });
+    if (++m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+function netWorthSheet() {
+  const series = netWorthSeries(), n = series.length, now = series[n - 1].v, vals = series.map(s => s.v);
+  const mo = ym => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString("en-IN", { month: "short" }), mon = ym => mo(ym) + " " + ym.slice(0, 4);
+  const iLo = vals.indexOf(Math.min(...vals)), iHi = vals.indexOf(Math.max(...vals));
+  const step = 46, mg = 22, H = 200, top = 34, bot = 34, W = Math.max(330, mg * 2 + (n - 1) * step);
+  const hi = Math.max(0, ...vals), lo = Math.min(0, ...vals), span = hi - lo || 1;
+  const X = i => (n === 1 ? W / 2 : mg + i * (W - 2 * mg) / (n - 1)), Y = v => top + (hi - v) / span * (H - top - bot);
+  const pts = series.map((s, i) => [X(i), Y(s.v)]);
+  const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  const base = Y(0).toFixed(1), end = pts[n - 1];
+  const area = line + " L" + end[0].toFixed(1) + " " + base + " L" + pts[0][0].toFixed(1) + " " + base + " Z";
+  const every = Math.max(1, Math.ceil(n / 9));
+  let g = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" aria-hidden="true"><defs><linearGradient id="nwFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ade80" stop-opacity=".2"/><stop offset="1" stop-color="#4ade80" stop-opacity="0"/></linearGradient></defs>';
+  g += '<line x1="' + mg + '" x2="' + (W - mg) + '" y1="' + base + '" y2="' + base + '" stroke="#3a3a3c" stroke-dasharray="4 5"/>';
+  g += '<path d="' + area + '" fill="url(#nwFill)"/><path d="' + line + '" fill="none" stroke="#4ade80" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  pts.forEach((p, i) => { g += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + (i === n - 1 ? 5 : 3) + '" fill="' + (i === n - 1 ? "#fff" : "#4ade80") + '"/>'; });
+  [n - 1].forEach(i => { const p = pts[i], up = p[1] > top + 14 ? p[1] - 10 : p[1] + 18, x = Math.min(W - 26, Math.max(26, p[0])); g += '<text x="' + x.toFixed(1) + '" y="' + up.toFixed(1) + '" text-anchor="middle" font-size="11" fill="#e5e5ea">' + sfmt(vals[i]) + "</text>"; });
+  series.forEach((s, i) => { if (i % every === 0 || i === n - 1) g += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="11" fill="#8e8e93">' + (i === 0 || s.ym.endsWith("-01") ? mon(s.ym) : mo(s.ym)) + "</text>"; });
+  g += "</svg>";
+  return '<div class="hd"></div><div class="nwHead"><small>Net worth</small><b>' + sfmt(now) + '</b><small>Savings minus loans still to pay, as of today</small></div>' +
+    '<div class="nwScroll">' + g + '</div><div class="nwFoot"><span>Lowest ' + sfmt(vals[iLo]) + " in " + mon(series[iLo].ym) + "</span><span>Highest " + sfmt(vals[iHi]) + " in " + mon(series[iHi].ym) + "</span></div>";
+}
+function openNetWorth() { sheet.innerHTML = netWorthSheet(); showSheet(); const sc = sheet.querySelector(".nwScroll"); if (sc) sc.scrollLeft = sc.scrollWidth; }
 function renderGreet() {
   const h = +new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).formatToParts(new Date()).find(p => p.type === "hour").value % 24;
   const part = h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
@@ -1993,7 +2057,7 @@ function renderGreet() {
   const nw = r2(invested - owed);
   const nmEl = document.getElementById("nm"), nwEl = document.getElementById("gNw");
   if (nmEl) nmEl.textContent = "Good " + part + (nm ? ", " + nm : "") + " ✎"; // the greeting sits in the profile section, and the name stays editable from it
-  if (nwEl) nwEl.innerHTML = "Your Current Net worth is : <em>" + sfmt(nw) + "</em>";
+  if (nwEl) nwEl.innerHTML = "Your Current Net worth is : <em>" + sfmt(nw) + '</em> <i class="chev" style="font-size:15px;font-style:normal">›</i>';
 }
 (function () { const r = render; render = function () { r.apply(this, arguments); renderGreet(); renderDue(); }; })();
 setInterval(renderGreet, 60000);
@@ -2005,3 +2069,4 @@ $("#dueBox").onclick = e => { // the Yes and Not yet answers
   if (y) payDueEmi(y.dataset.dueYes, y.dataset.due);
   else if (n) holdDueEmi(n.dataset.dueNo);
 };
+$("#greet").onclick = () => openNetWorth(); // tap the net worth line to see it over time
