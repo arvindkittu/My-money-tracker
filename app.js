@@ -4,12 +4,15 @@ const pad = n => String(n).padStart(2, "0");
 const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const today = () => iso(new Date());
 const r2 = n => Math.round(n * 100) / 100;
-const fmt = n => "₹" + (+n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const NF2 = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }); // one formatter, reused for every amount
+const fmt = n => "₹" + NF2.format(+n);
 const sgn = n => (n >= 0 ? "+" : "−") + fmt(r2(Math.abs(n)));
 const sfmt = n => { const v = Math.round((+n || 0) * 100) / 100, a = Math.abs(v), sg = v < 0 ? "−" : "", tr = x => x.toFixed(2).replace(/\.?0+$/, ""); if (a >= 1e7) return sg + "₹" + tr(a / 1e7) + " Cr"; if (a >= 1e5) return sg + "₹" + tr(a / 1e5) + "L"; if (a >= 1000) return sg + "₹" + tr(a / 1000) + "K"; return sg + "₹" + a.toLocaleString("en-IN", { maximumFractionDigits: 2 }); };
 const ssgn = n => (n >= 0 ? "+" : "−") + sfmt(Math.abs(n));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const mname = (k, o) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleDateString("en-IN", o || { month: "long" });
+const DTFS = {}; // date formatters are made once per option set, not once per call
+const mname = (k, o) => { const key = JSON.stringify(o || { month: "long" }), f = DTFS[key] || (DTFS[key] = new Intl.DateTimeFormat("en-IN", o || { month: "long" })); return f.format(new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1)); };
+const TIMEF = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const sum = a => r2(a.reduce((s, t) => s + t.amount, 0));
 const DC = {
   expense: [["Food", "🍔", "#f59e0b"], ["Bills", "🧾", "#a78bfa"], ["Home", "🏠", "#34d399"], ["Health", "🏥", "#f87171"], ["EMI", "🏦", "#fb923c"], ["Travel", "🚗", "#60a5fa"], ["Shopping", "🛍️", "#f472b6"], ["Investment", "📈", "#22d3ee"], ["Other", "📦", "#9ca3af"]],
@@ -58,7 +61,7 @@ function render() {
   if (!list.length) { L.innerHTML = '<div class="empty">No transactions yet</div>'; return; }
   if (fkey && !rowsL.length) { L.innerHTML = '<div class="empty">No transactions here</div>'; return; }
   if (range === "1M" || fkey) {
-    L.innerHTML = [...rowsL].sort((a, b) => b.date.localeCompare(a.date) || (b.u || 0) - (a.u || 0)).map(t =>
+    L.innerHTML = [...rowsL].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (b.u || 0) - (a.u || 0)).map(t =>
       `<div class="rw"><div class="ra l"><button class="ed" data-redit="${esc(t.id)}" aria-label="Edit">${ICO_ED}</button></div><div class="ra r"><button class="dl" data-rdel="${esc(t.id)}" aria-label="Delete">${ICO_DEL}</button></div><button class="row" data-id="${esc(t.id)}"><div class="badge">${t.date.slice(8)}<small>${mname(t.date, { month: "short" }).toUpperCase()}</small></div><span class="n">${esc(t.note || t.cat)}${txTime(t)}</span><span class="a ${t.type}">${isN ? (t.type === "income" ? "+" : "−") : ""}${fmt(t.amount)}</span></button></div>`).join("");
   } else {
     const by = {}; list.forEach(t => { const k = t.date.slice(0, 7); by[k] = (by[k] || 0) + (isN && t.type === "expense" ? -t.amount : t.amount); });
@@ -69,9 +72,14 @@ function render() {
 
 var selIdx = -1, selKey = "", chartGeo = null, fltOn = false;
 function chart(list, pr) {
-  const c = $("#chart"), dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
-  c.width = W * dpr; c.height = H * dpr;
-  const x = c.getContext("2d"); x.scale(dpr, dpr);
+  const c = $("#chart"), dpr = window.devicePixelRatio || 1;
+  // The size comes from a ResizeObserver, so drawing never forces the page to re-layout. The canvas is resized only when its size changes.
+  const box = c._box || (c._box = { w: 0, h: 0, ro: null, drawn: null });
+  if (!box.ro && window.ResizeObserver) { box.ro = new ResizeObserver(es => { const t = es[0].target, w = t.clientWidth, h = t.clientHeight, moved = !!box.drawn && (box.drawn.w !== w || box.drawn.h !== h); box.w = w; box.h = h; if (moved) requestAnimationFrame(() => render()); }); box.ro.observe(c); }
+  const W = box.w || c.clientWidth, H = box.h || c.clientHeight;
+  box.drawn = { w: W, h: H };
+  if (c.width !== Math.floor(W * dpr) || c.height !== Math.floor(H * dpr)) { c.width = W * dpr; c.height = H * dpr; }
+  const x = c.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = 1; x.textBaseline = "alphabetic";
   const keys = [], lab = [], now = new Date(), tk = today();
   if (range === "1M") {
     const y = +vm.slice(0, 4), m = +vm.slice(5, 7), n = new Date(y, m, 0).getDate();
@@ -90,9 +98,12 @@ function chart(list, pr) {
       lab.push(d.toLocaleDateString("en", { month: "narrow" }));
     }
   }
-  const isN = type === "net", sumK = (k, ty) => list.filter(t => t.date.startsWith(k) && (!ty || t.type === ty)).reduce((a, t) => a + t.amount, 0);
-  const valsI = isN ? keys.map(k => sumK(k, "income")) : [], valsE = isN ? keys.map(k => sumK(k, "expense")) : [];
-  const vals = isN ? keys.map((_, i) => Math.max(valsI[i], valsE[i])) : keys.map(k => sumK(k));
+  const isN = type === "net", kl = range === "1M" ? 10 : 7, at = new Map(keys.map((k, i) => [k, i]));
+  // one pass over the list, adding each amount to its day or month, instead of one filter per day
+  const aI = keys.map(() => 0), aE = keys.map(() => 0), aA = keys.map(() => 0);
+  for (const t of list) { const i = at.get(t.date.slice(0, kl)); if (i === undefined) continue; aA[i] += t.amount; if (t.type === "income") aI[i] += t.amount; else if (t.type === "expense") aE[i] += t.amount; }
+  const valsI = isN ? aI : [], valsE = isN ? aE : [];
+  const vals = isN ? keys.map((_, i) => Math.max(valsI[i], valsE[i])) : aA;
   const L = 26, R = 26, top = 10, base = H - 30, slot = (W - L - R) / keys.length;
   chartGeo = { L, slot, n: keys.length, keys, one: range === "1M" };
   if (selIdx >= 0 && (selIdx >= keys.length || !rowsOn(keys[selIdx]).length)) selIdx = -1;
@@ -119,7 +130,7 @@ function txTime(t) {
   if (!t.u) return "";
   const d = new Date(t.u);
   if (!d.getHours() && !d.getMinutes() && !d.getSeconds() && !d.getMilliseconds()) return "";
-  return "<small>" + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "</small>";
+  return "<small>" + TIMEF.format(d) + "</small>";
 }
 function openAdd(t) {
   D = t ? { id: t.id, type: t.type, amt: String(t.amount), note: t.note || "", cat: t.cat, date: t.date, panel: "keys" }
