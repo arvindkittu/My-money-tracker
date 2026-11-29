@@ -495,7 +495,7 @@ function savAt(card, k) { // the monthly chart drives the amounts: the total, th
   if (card.dataset.ch === "list") {
     const total = r2(S.goals.filter(g => !g.completed).reduce((t, g) => t + goalSavedAt(g, k), 0));
     const tb = head.querySelector(".stot b"), ts = head.querySelector(".stot small");
-    if (tb) tb.textContent = fmt(total);
+    if (tb) tb.textContent = sfmt(total);
     if (ts) ts.textContent = past ? "saved by " + lbl : "saved so far";
     const rows = head.parentElement.querySelector(".svlist.glist");
     if (rows) rows.innerHTML = S.goals.filter(g => !g.completed).map(g => goalRowHTML(Object.assign({}, g, { saved: goalSavedAt(g, k) }), !past)).join("");
@@ -503,7 +503,7 @@ function savAt(card, k) { // the monthly chart drives the amounts: the total, th
     const g = S.goals.find(x => x.id === card.dataset.gid); if (!g) return;
     const v = goalSavedAt(g, k), p = pct(v, g.target);
     const gb = head.querySelector(".gpr b"), ge = head.querySelector(".gpr em"), gi = head.querySelector(".gbar i");
-    if (gb) gb.textContent = fmt(v);
+    if (gb) gb.textContent = sfmt(v);
     if (ge) ge.textContent = p + "% saved";
     if (gi) gi.style.width = p + "%";
   }
@@ -513,7 +513,7 @@ function chartHTML(gid, id, big, pre) {
   const max = Math.max(1, ...keys.map(k => Math.abs(net[k] || 0)));
   const sel = chSel[id] && keys.includes(chSel[id]) ? chSel[id] : cur;
   const cols = keys.map(k => {
-    const v = net[k] || 0, h = Math.max(6, Math.round(Math.abs(v) / max * 80));
+    const v = net[k] || 0, h = Math.max(12, Math.round(Math.abs(v) / max * 72));
     const bar = v ? `<i class="b${k === cur ? " cur" : ""}${v < 0 ? " neg" : ""}" style="height:${h}px"></i>` : '<i class="d"></i>';
     return `<div class="cc${k === sel ? " sel" : ""}" data-k="${k}">${bar}</div>`;
   }).join("");
@@ -524,7 +524,7 @@ function chartInit(card) {
   const scr = card.querySelector(".chs"), vEl = card.querySelector(".chv"), mEl = card.querySelector(".chm");
   const show = k => {
     const v = net[k] || 0;
-    vEl.textContent = v > 0 ? "+" + fmt(v) : v < 0 ? "−" + fmt(-v) : "₹0";
+    vEl.textContent = v > 0 ? "+" + sfmt(v) : v < 0 ? "−" + sfmt(-v) : "₹0";
     vEl.className = "chv" + (v < 0 ? " neg" : v === 0 ? " zero" : "");
     mEl.textContent = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
     card.querySelectorAll(".cc.sel").forEach(c => c.classList.remove("sel"));
@@ -534,25 +534,32 @@ function chartInit(card) {
   };
   const at = Math.max(0, keys.indexOf(chSel[id] || cur));
   scr.scrollLeft = at * 28;
+  // the tallest column of the months on screen reaches the top; the others scale to it
+  const rescale = () => {
+    const first = Math.max(0, Math.round(scr.scrollLeft / 28)), win = keys.slice(first, first + Math.ceil(scr.clientWidth / 28) + 2);
+    const mx = Math.max(1, ...win.map(k => Math.abs(net[k] || 0)));
+    card.querySelectorAll(".cc").forEach((cc, i) => { const v = net[keys[i]] || 0, b = cc.querySelector(".b"); if (b) b.style.height = Math.max(12, Math.round(Math.abs(v) / mx * 72)) + "px"; });
+  };
+  rescale();
   show(keys[at]);
   let raf = 0;
   scr.addEventListener("scroll", () => {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
       const i = Math.max(0, Math.min(keys.length - 1, Math.round(scr.scrollLeft / 28)));
-      if (chSel[id] !== keys[i]) { chSel[id] = keys[i]; show(keys[i]); }
+      if (chSel[id] !== keys[i]) { chSel[id] = keys[i]; rescale(); show(keys[i]); }
     });
   }, { passive: true });
 }
 function goalRowHTML(g, showAsk = true) {
   const p = pct(g.saved, g.target);
   const ask = showAsk && ivAsk(g.id) ? `<div class="ask"><p>Did you make an investment this month?</p><div class="ab"><button class="ay" data-iv-yes="${esc(g.id)}">Yes</button><button class="an" data-iv-no="${esc(g.id)}">No</button></div></div>` : "";
-  return `<div class="swrow gsw"><div class="swc gcard" data-gopen="${esc(g.id)}"><div class="gtop"><span class="gname">${esc(g.name)}</span><span class="gamt">${fmt(g.saved)} <small>saved</small><i class="chev">›</i></span></div><div class="gbar"><i style="width:${p}%"></i></div>${ask}</div><button class="swd" data-gdel="${esc(g.id)}" aria-label="Delete goal">${ICO_DEL}</button></div>`;
+  return `<div class="swrow gsw"><div class="swc gcard" data-gopen="${esc(g.id)}"><div class="gtop"><span class="gname">${esc(g.name)}</span><span class="gamt">${sfmt(g.saved)} <small>saved</small><i class="chev">›</i></span></div><div class="gbar"><i style="width:${p}%"></i></div>${ask}</div><button class="swd" data-gdel="${esc(g.id)}" aria-label="Delete goal">${ICO_DEL}</button></div>`;
 }
-function entryRowHTML(e) {
+function entryRowHTML(e, yend) {
   const day = e.date.slice(8), mon = new Date(+e.date.slice(0, 4), +e.date.slice(5, 7) - 1, 1).toLocaleDateString("en-US", { month: "short" }).toUpperCase();
   const title = e.note || (e.kind === "start" ? "Already saved" : e.kind === "wd" ? "Withdrawn" : "Added");
-  return `<div class="swrow hrow"><div class="swc" data-sedit="${esc(e.id)}"><div class="row"><div class="badge">${day}<small>${mon}</small></div><span class="n">${esc(title)}</span><span class="a ${e.kind === "wd" ? "gw" : "gp"}">${e.kind === "wd" ? "−" : "+"}${fmt(e.amt)}</span></div></div><button class="swd" data-sdel="${esc(e.id)}" aria-label="Delete entry">${ICO_DEL}</button></div>`;
+  return `<div class="swrow hrow${yend ? " yend" : ""}"><div class="swc" data-sedit="${esc(e.id)}"><div class="row"><div class="badge">${day}<small>${mon}</small></div><span class="n">${esc(title)}</span><span class="a ${e.kind === "wd" ? "gw" : "gp"}">${e.kind === "wd" ? "−" : "+"}${sfmt(e.amt)}</span></div></div><button class="swd" data-sdel="${esc(e.id)}" aria-label="Delete entry">${ICO_DEL}</button></div>`;
 }
 function avgAll() {
   if (!S.gent.length) return 0;
@@ -562,7 +569,7 @@ function avgAll() {
 }
 function histRows(ents) {
   const multi = new Set(ents.map(e => e.date.slice(0, 4))).size > 1; let ly = null;
-  return ents.map(e => { const y = e.date.slice(0, 4), sep = multi && y !== ly ? `<div class="yrsep"><span>${y}</span></div>` : ""; ly = y; return sep + entryRowHTML(e); }).join("");
+  return ents.map((e, i) => { const y = e.date.slice(0, 4), sep = multi && y !== ly ? `<div class="yrsep"><span>${y}</span></div>` : "", nx = ents[i + 1]; ly = y; return sep + entryRowHTML(e, !!nx && nx.date.slice(0, 4) !== y); }).join("");
 }
 // A completed goal, listed under "Completed" on the Savings home; its row slides to delete, like the goal rows
 function compRowHTML(g) { return `<div class="swrow crow"><div class="swc" data-gopen="${esc(g.id)}"><span class="cn"><i class="ck">✓</i>${esc(g.name)}</span></div><button class="swd" data-gdel="${esc(g.id)}" aria-label="Delete goal">${ICO_DEL}</button></div>`; }
@@ -578,20 +585,24 @@ function renderGoals(el) {
   }
   const act = S.goals.filter(g => !g.completed), done = S.goals.filter(g => g.completed);
   const total = r2(act.reduce((s, g) => s + (g.saved || 0), 0));
-  el.innerHTML = `<div class="svhead"><div class="stot"><b>${fmt(total)}</b><small>saved so far</small></div>`
+  const avg = `<div class="mavg"><b>${sfmt(avgAll())}</b><small>average per month</small></div>`;
+  el.innerHTML = `<div class="svhead"><div class="stot"><b>${sfmt(total)}</b><small>saved so far</small></div>`
     + `<div class="shd"><span>Monthly savings</span><button class="addlink" data-gnew="1">+ Add a goal</button></div>`
-    + chartHTML(null, "list", true, "")
-    + (act.length ? `<div class="shd solo"><span>Goals · ${act.length}</span></div>` : "") + `</div>`
-    + (act.length ? `<div class="svscroll"><div class="svlist glist">${act.map(g => goalRowHTML(g)).join("")}</div></div>` : "")
-    + (done.length ? `<div class="shd cmpHead" data-cmp="1"><span>Completed · ${done.length}</span><i class="chev${compOpen ? " up" : ""}">›</i></div>` + (compOpen ? `<div class="svscroll"><div class="svlist">${done.map(compRowHTML).join("")}</div></div>` : "") : "");
+    + chartHTML(null, "list", true, avg)
+    + (done.length ? `<div class="shd cmpHead" data-cmp="1"><span>Completed · ${done.length}</span><i class="chev${compOpen ? " up" : ""}">›</i></div>` : "")
+    + `</div>`
+    + `<div class="svscroll">`
+    + (done.length && compOpen ? `<div class="svlist crows">${done.map(compRowHTML).join("")}</div>` : "")
+    + (act.length ? `<div class="shd solo"><span>Goals · ${act.length}</span></div><div class="svlist glist">${act.map(g => goalRowHTML(g)).join("")}</div>` : "")
+    + `</div>`;
   el.querySelectorAll(".chc").forEach(chartInit);
 }
 function renderGoalDetail(el, gid) {
   const g = S.goals.find(x => x.id === gid), p = pct(g.saved, g.target);
   const ents = gEnts(gid).slice().sort((a, b) => b.date.localeCompare(a.date) || (b.u || 0) - (a.u || 0));
-  const avg = `<div class="mavg"><b>${fmt(avgPerMonth(gid))}</b><small>average per month</small></div>`;
+  const avg = `<div class="mavg"><b>${sfmt(avgPerMonth(gid))}</b><small>average per month</small></div>`;
   el.innerHTML = `<div class="svhead"><div class="gdh"><div class="gdn"><b>${esc(g.name)}</b><button class="gedit" data-gedit="${esc(gid)}" aria-label="Edit goal">${ICO_ED}</button></div><div class="gdw">${g.where ? "in " + esc(g.where) : "Where it's kept: not set"}</div></div>`
-    + `<div class="gpc"><div class="gpr"><b>${fmt(g.saved)}</b><small>of ${fmt(g.target)}</small><em>${p}% saved</em></div><div class="gbar"><i style="width:${p}%"></i></div></div>`
+    + `<div class="gpc"><div class="gpr"><b>${sfmt(g.saved)}</b><small>of ${sfmt(g.target)}</small><em>${p}% saved</em></div><div class="gbar"><i style="width:${p}%"></i></div></div>`
     + (g.completed ? `<div class="gcomp"><span class="gok">✓ Completed</span><button class="gre" data-greopen="${esc(gid)}">Reopen</button></div>` : (g.target > 0 && g.saved >= g.target ? `<div class="greach"><span class="gok">✓ Goal reached</span><button class="gmark" data-gdone="${esc(gid)}">Mark as done</button></div>` : ""))
     + `<div class="shd"><span>Monthly savings</span></div>`
     + chartHTML(gid, "g" + gid, true, avg)
@@ -675,14 +686,14 @@ function mSave() {
   if (MS.eid) {
     const e = S.gent.find(x => x.id === MS.eid); if (!e) return;
     const base = before - (e.kind === "wd" ? -e.amt : e.amt), nxt = base + (MS.mode === "wd" ? -a : a);
-    if (nxt < 0) { alert("Only " + fmt(base) + " is available in " + g.name + "."); return; }
+    if (nxt < 0) { alert("Only " + sfmt(base) + " is available in " + g.name + "."); return; }
     e.amt = a; e.kind = MS.mode === "wd" ? "wd" : (e.kind === "start" ? "start" : "add"); e.note = MS.note.trim(); e.date = MS.date; e.u = now;
     g.u = now; recalcGoals(); save();
     const after = g.saved || 0; MS = null; hideSheet(); renderIns();
     showJar({ amt: Math.abs(after - before), name: g.name, total: after, out: after < before, p0: before / g.target * 100, p1: after / g.target * 100 });
     return;
   }
-  if (MS.mode === "wd" && a > before) { alert("Only " + fmt(before) + " is saved in " + g.name + "."); return; }
+  if (MS.mode === "wd" && a > before) { alert("Only " + sfmt(before) + " is saved in " + g.name + "."); return; }
   const kind = MS.mode === "wd" ? "wd" : "add";
   S.gent.push({ id: crypto.randomUUID(), gid: g.id, kind, amt: a, note: MS.note.trim(), date: MS.date, u: now });
   g.u = now; recalcGoals(); save();
@@ -736,27 +747,36 @@ function wheelDone() {
 /* Jar animation after adding or withdrawing */
 function showJar(info) {
   const j = $("#jarfx"), box = j.querySelector(".jbox"), out = !!info.out;
-  const N = 20, cnt = p => Math.round(Math.max(0, Math.min(100, p)) / 100 * N);
+  const N = 27, cnt = p => Math.round(Math.max(0, Math.min(100, p)) / 100 * N);
   const c0 = cnt(info.p0), c1 = cnt(info.p1), lo = Math.min(c0, c1), hi = Math.max(c0, c1), removing = c1 < c0;
   const jv = box.querySelector(".jv");
-  jv.textContent = (out ? "−" : "+") + fmt(info.amt); jv.className = "jv " + (out ? "neg" : "pos");
+  jv.textContent = (out ? "−" : "+") + sfmt(info.amt); jv.className = "jv " + (out ? "neg" : "pos");
   if (!box.querySelector(".jlvl")) { const lv = document.createElement("i"); lv.className = "jlvl"; box.appendChild(lv); }
   box.querySelectorAll(".coin").forEach(c => c.remove());
-  const place = (c, i) => { c.style.left = (8 + (i % 3) * 28 + (Math.floor(i / 3) % 2) * 13) + "px"; c.style.bottom = (6 + Math.floor(i / 3) * 9) + "px"; };
+  const place = (c, i) => { c.style.left = (12 + (i % 3) * 28 - (Math.floor(i / 3) % 2) * 3) + "px"; c.style.bottom = (8 + Math.floor(i / 3) * 10) + "px"; };
   for (let i = 0; i < lo; i++) { const c = document.createElement("i"); c.className = "coin st"; place(c, i); box.appendChild(c); }
   for (let k = 0; k < hi - lo; k++) { const i = lo + k, c = document.createElement("i"); c.className = "coin " + (removing ? "pop" : "drop"); place(c, i); c.style.animationDelay = (k * 0.12).toFixed(2) + "s"; box.appendChild(c); }
   j.querySelector(".jn").textContent = info.name;
-  j.querySelector(".jt").innerHTML = fmt(info.total) + " <small>saved</small>";
-  j.classList.add("on");
+  j.querySelector(".jt").innerHTML = sfmt(info.total) + " <small>saved</small>";
+  j.classList.add("on"); document.body.classList.add("jarOn");
   const reached = info.p1 >= 100 && info.p0 < 100 && !out;
   box.classList.toggle("reached", reached);
-  j.querySelectorAll(".cf").forEach(e => e.remove()); box.querySelectorAll(".jok").forEach(e => e.remove());
+  j.querySelectorAll(".cf, .jok").forEach(e => e.remove());
   if (reached) {
-    const ok = document.createElement("div"); ok.className = "jok"; ok.textContent = "✓ You saved for " + info.name; box.appendChild(ok);
-    const cols = ["#4ade80", "#f5c542", "#ff6b6b", "#7dd3fc", "#c4b5fd"];
-    for (let i = 0; i < 36; i++) { const c = document.createElement("i"); c.className = "cf"; c.style.left = (50 + (Math.random() - 0.5) * 70) + "%"; c.style.top = (34 + Math.random() * 20) + "%"; c.style.background = cols[i % cols.length]; c.style.setProperty("--dx", ((Math.random() - 0.5) * 220).toFixed(0) + "px"); c.style.animationDelay = (Math.random() * 0.3).toFixed(2) + "s"; j.appendChild(c); }
+    const ok = document.createElement("div"); ok.className = "jok"; ok.textContent = "✓ You saved for " + info.name; j.appendChild(ok);
+    // the burst: many pieces leave the jar in every direction, in several colours, and fade out
+    const cols = ["#ff6b6b", "#ffd93d", "#6bcb77", "#4d96ff", "#ff9ff3", "#ffa94d", "#4ade80", "#7dd3fc", "#c4b5fd"];
+    for (let i = 0; i < 120; i++) {
+      const c = document.createElement("i"); c.className = "cf" + (i % 3 !== 0 ? " dot" : "");
+      const a = Math.random() * Math.PI * 2, d = 140 + Math.random() * 300;
+      c.style.background = cols[i % cols.length];
+      c.style.setProperty("--x", (Math.cos(a) * d).toFixed(0) + "px"); c.style.setProperty("--y", (Math.sin(a) * d - 60).toFixed(0) + "px");
+      c.style.setProperty("--r", (Math.random() * 720 - 360).toFixed(0) + "deg"); c.style.setProperty("--t", (1.6 + Math.random() * 0.9).toFixed(2) + "s");
+      c.style.animationDelay = (Math.random() * 0.25).toFixed(2) + "s";
+      j.appendChild(c);
+    }
   }
-  clearTimeout(jarT); jarT = setTimeout(() => j.classList.remove("on"), 2600);
+  clearTimeout(jarT); jarT = setTimeout(() => { j.classList.remove("on"); document.body.classList.remove("jarOn"); }, reached ? 3600 : 2600);
 }
 /* Delete confirmations */
 function askConfirm(title, msg, label, ok) {
@@ -803,7 +823,7 @@ function dropEntry(eid) { // deletes a savings entry
 function askDeleteEntry(eid) {
   const e = S.gent.find(x => x.id === eid); if (!e) return;
   const g = S.goals.find(x => x.id === e.gid), what = e.kind === "wd" ? "withdrawal" : e.kind === "start" ? "starting amount" : "deposit";
-  askConfirm("Delete entry?", `This ${fmt(e.amt)} ${what} will be removed from ${g ? g.name : "this goal"}.`, "Delete", () => {
+  askConfirm("Delete entry?", `This ${sfmt(e.amt)} ${what} will be removed from ${g ? g.name : "this goal"}.`, "Delete", () => {
     const g0 = S.goals.find(x => x.id === e.gid), before = g0 ? (g0.saved || 0) : 0;
     dropEntry(eid); renderIns();
     if (g0) { const after = g0.saved || 0; showJar({ amt: e.amt, name: g0.name, total: after, out: after < before, p0: before / g0.target * 100, p1: after / g0.target * 100 }); }
@@ -888,7 +908,7 @@ bindSwipe($("#insBody"));
 $("#insBack").onclick = () => { if (tab === "savings" && savGid) { savGid = null; renderIns(); } else if (tab === "loans" && lnId) { lnId = null; syncSavFab(); renderIns(); } else closePage($("#insights")); };
 $("#savFab").onclick = () => { if (savGid) openMoney(savGid); else if (lnFabLoan()) openLoanPay(lnId, false); };
 $("#cfm").onclick = e => { if (e.target.id === "cfm") $("#cfm").classList.remove("on"); };
-$("#jarfx").onclick = () => $("#jarfx").classList.remove("on");
+$("#jarfx").onclick = () => { $("#jarfx").classList.remove("on"); document.body.classList.remove("jarOn"); };
 migrateSavings();
 migrateLoans();
 if (purgeInvest(S)) save();
