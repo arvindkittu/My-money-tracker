@@ -264,6 +264,7 @@ let slideDir = 1, lastTabShown = null;
 function renderIns() { // a change of tab slides the new page in; other re-renders stay still
   if (tab === "spending") tab = "insights";
   const first = lastTabShown === null, switched = !first && lastTabShown !== tab; lastTabShown = tab;
+  const sk = tab + "|" + savGid; if (sk !== lastSavKey) { chSel = {}; lastSavKey = sk; }
   renderInsInner();
   if (switched) { const el = $("#insBody"); el.style.setProperty("--dir", slideDir); el.classList.remove("tabIn"); void el.offsetWidth; el.classList.add("tabIn"); }
 }
@@ -440,7 +441,7 @@ const num = v => Math.max(0, r2(parseFloat(String(v).replace(/,/g, "")) || 0));
 const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 100)) : 0;
 let F = null;
 /* ---------- Savings: goals, monthly chart, history, money in and out (follows the reference app's Savings tab) ---------- */
-var savGid = null, chSel = {}, MS = null, GF = null, jarT = 0, wT = 0;
+var savGid = null, chSel = {}, MS = null, GF = null, jarT = 0, wT = 0, lastSavKey = null, compOpen = false;
 const CAL_ICON = '<svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
 const addMonths = (k, n) => { const d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1 + n, 1); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
 const gSigned = e => (e.kind === "wd" ? -e.amt : e.amt);
@@ -492,17 +493,17 @@ function savAt(card, k) { // the monthly chart drives the amounts: the total, th
   if (!head) return;
   const past = k < cur, lbl = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
   if (card.dataset.ch === "list") {
-    const total = r2(S.goals.reduce((t, g) => t + goalSavedAt(g, k), 0));
+    const total = r2(S.goals.filter(g => !g.completed).reduce((t, g) => t + goalSavedAt(g, k), 0));
     const tb = head.querySelector(".stot b"), ts = head.querySelector(".stot small");
-    if (tb) tb.textContent = sfmt(total);
+    if (tb) tb.textContent = fmt(total);
     if (ts) ts.textContent = past ? "saved by " + lbl : "saved so far";
-    const rows = head.parentElement.querySelector(".svlist");
-    if (rows) rows.innerHTML = S.goals.map(g => goalRowHTML(Object.assign({}, g, { saved: goalSavedAt(g, k) }), !past)).join("");
+    const rows = head.parentElement.querySelector(".svlist.glist");
+    if (rows) rows.innerHTML = S.goals.filter(g => !g.completed).map(g => goalRowHTML(Object.assign({}, g, { saved: goalSavedAt(g, k) }), !past)).join("");
   } else {
     const g = S.goals.find(x => x.id === card.dataset.gid); if (!g) return;
     const v = goalSavedAt(g, k), p = pct(v, g.target);
     const gb = head.querySelector(".gpr b"), ge = head.querySelector(".gpr em"), gi = head.querySelector(".gbar i");
-    if (gb) gb.textContent = sfmt(v);
+    if (gb) gb.textContent = fmt(v);
     if (ge) ge.textContent = p + "% saved";
     if (gi) gi.style.width = p + "%";
   }
@@ -523,7 +524,7 @@ function chartInit(card) {
   const scr = card.querySelector(".chs"), vEl = card.querySelector(".chv"), mEl = card.querySelector(".chm");
   const show = k => {
     const v = net[k] || 0;
-    vEl.textContent = v > 0 ? "+" + sfmt(v) : v < 0 ? "−" + sfmt(-v) : "₹0";
+    vEl.textContent = v > 0 ? "+" + fmt(v) : v < 0 ? "−" + fmt(-v) : "₹0";
     vEl.className = "chv" + (v < 0 ? " neg" : v === 0 ? " zero" : "");
     mEl.textContent = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
     card.querySelectorAll(".cc.sel").forEach(c => c.classList.remove("sel"));
@@ -546,12 +547,12 @@ function chartInit(card) {
 function goalRowHTML(g, showAsk = true) {
   const p = pct(g.saved, g.target);
   const ask = showAsk && ivAsk(g.id) ? `<div class="ask"><p>Did you make an investment this month?</p><div class="ab"><button class="ay" data-iv-yes="${esc(g.id)}">Yes</button><button class="an" data-iv-no="${esc(g.id)}">No</button></div></div>` : "";
-  return `<div class="swrow gsw"><div class="swc gcard" data-gopen="${esc(g.id)}"><div class="gtop"><span class="gname">${esc(g.name)}</span><span class="gamt">${sfmt(g.saved)} <small>saved</small><i class="chev">›</i></span></div><div class="gbar"><i style="width:${p}%"></i></div>${ask}</div><button class="swd" data-gdel="${esc(g.id)}" aria-label="Delete goal">${ICO_DEL}</button></div>`;
+  return `<div class="swrow gsw"><div class="swc gcard" data-gopen="${esc(g.id)}"><div class="gtop"><span class="gname">${esc(g.name)}</span><span class="gamt">${fmt(g.saved)} <small>saved</small><i class="chev">›</i></span></div><div class="gbar"><i style="width:${p}%"></i></div>${ask}</div><button class="swd" data-gdel="${esc(g.id)}" aria-label="Delete goal">${ICO_DEL}</button></div>`;
 }
 function entryRowHTML(e) {
   const day = e.date.slice(8), mon = new Date(+e.date.slice(0, 4), +e.date.slice(5, 7) - 1, 1).toLocaleDateString("en-US", { month: "short" }).toUpperCase();
   const title = e.note || (e.kind === "start" ? "Already saved" : e.kind === "wd" ? "Withdrawn" : "Added");
-  return `<div class="swrow hrow"><div class="swc" data-sedit="${esc(e.id)}"><div class="row"><div class="badge">${day}<small>${mon}</small></div><span class="n">${esc(title)}</span><span class="a ${e.kind === "wd" ? "gw" : "gp"}">${e.kind === "wd" ? "−" : "+"}${sfmt(e.amt)}</span></div></div><button class="swd" data-sdel="${esc(e.id)}" aria-label="Delete entry">${ICO_DEL}</button></div>`;
+  return `<div class="swrow hrow"><div class="swc" data-sedit="${esc(e.id)}"><div class="row"><div class="badge">${day}<small>${mon}</small></div><span class="n">${esc(title)}</span><span class="a ${e.kind === "wd" ? "gw" : "gp"}">${e.kind === "wd" ? "−" : "+"}${fmt(e.amt)}</span></div></div><button class="swd" data-sdel="${esc(e.id)}" aria-label="Delete entry">${ICO_DEL}</button></div>`;
 }
 function avgAll() {
   if (!S.gent.length) return 0;
@@ -563,6 +564,10 @@ function histRows(ents) {
   const multi = new Set(ents.map(e => e.date.slice(0, 4))).size > 1; let ly = null;
   return ents.map(e => { const y = e.date.slice(0, 4), sep = multi && y !== ly ? `<div class="yrsep"><span>${y}</span></div>` : ""; ly = y; return sep + entryRowHTML(e); }).join("");
 }
+// A completed goal, listed under "Completed" on the Savings home; its row slides to delete, like the goal rows
+function compRowHTML(g) { return `<div class="swrow crow"><div class="swc" data-gopen="${esc(g.id)}"><span class="cn"><i class="ck">✓</i>${esc(g.name)}</span></div><button class="swd" data-gdel="${esc(g.id)}" aria-label="Delete goal">${ICO_DEL}</button></div>`; }
+// Mark as done, or Reopen: a goal that reached its target can be marked as completed, and reopened
+function setGoalDone(gid, done) { const g = S.goals.find(x => x.id === gid); if (!g) return; g.completed = done; g.u = Date.now(); save(); renderIns(); }
 function renderGoals(el) {
   if (savGid && S.goals.some(g => g.id === savGid)) return renderGoalDetail(el, savGid);
   savGid = null; syncSavFab();
@@ -571,25 +576,27 @@ function renderGoals(el) {
     el.innerHTML = `<div class="nsec"><h2 class="hd2">Put money aside<br>for what <span class="acc g">matters.</span></h2><div class="ncard">${ex}</div><p class="hint">Save it first, then buy it.<br>No EMIs, no interest.</p><button class="acc g link" data-gnew="1">+ Add a goal</button></div>`;
     return;
   }
-  const total = r2(S.goals.reduce((s, g) => s + (g.saved || 0), 0));
-  const avg = `<div class="mavg"><b>${sfmt(avgAll())}</b><small>average per month</small></div>`;
-  el.innerHTML = `<div class="svhead"><div class="stot"><b>${sfmt(total)}</b><small>saved so far</small></div>`
+  const act = S.goals.filter(g => !g.completed), done = S.goals.filter(g => g.completed);
+  const total = r2(act.reduce((s, g) => s + (g.saved || 0), 0));
+  el.innerHTML = `<div class="svhead"><div class="stot"><b>${fmt(total)}</b><small>saved so far</small></div>`
     + `<div class="shd"><span>Monthly savings</span><button class="addlink" data-gnew="1">+ Add a goal</button></div>`
-    + chartHTML(null, "list", true, avg)
-    + `<div class="shd solo"><span>Goals · ${S.goals.length}</span></div></div>`
-    + `<div class="svscroll"><div class="svlist">${S.goals.map(g => goalRowHTML(g)).join("")}</div></div>`;
+    + chartHTML(null, "list", true, "")
+    + (act.length ? `<div class="shd solo"><span>Goals · ${act.length}</span></div>` : "") + `</div>`
+    + (act.length ? `<div class="svscroll"><div class="svlist glist">${act.map(g => goalRowHTML(g)).join("")}</div></div>` : "")
+    + (done.length ? `<div class="shd cmpHead" data-cmp="1"><span>Completed · ${done.length}</span><i class="chev${compOpen ? " up" : ""}">›</i></div>` + (compOpen ? `<div class="svscroll"><div class="svlist">${done.map(compRowHTML).join("")}</div></div>` : "") : "");
   el.querySelectorAll(".chc").forEach(chartInit);
 }
 function renderGoalDetail(el, gid) {
   const g = S.goals.find(x => x.id === gid), p = pct(g.saved, g.target);
   const ents = gEnts(gid).slice().sort((a, b) => b.date.localeCompare(a.date) || (b.u || 0) - (a.u || 0));
-  const avg = `<div class="mavg"><b>${sfmt(avgPerMonth(gid))}</b><small>average per month</small></div>`;
+  const avg = `<div class="mavg"><b>${fmt(avgPerMonth(gid))}</b><small>average per month</small></div>`;
   el.innerHTML = `<div class="svhead"><div class="gdh"><div class="gdn"><b>${esc(g.name)}</b><button class="gedit" data-gedit="${esc(gid)}" aria-label="Edit goal">${ICO_ED}</button></div><div class="gdw">${g.where ? "in " + esc(g.where) : "Where it's kept: not set"}</div></div>`
-    + `<div class="gpc"><div class="gpr"><b>${sfmt(g.saved)}</b><small>of ${sfmt(g.target)}</small><em>${p}% saved</em></div><div class="gbar"><i style="width:${p}%"></i></div></div>`
+    + `<div class="gpc"><div class="gpr"><b>${fmt(g.saved)}</b><small>of ${fmt(g.target)}</small><em>${p}% saved</em></div><div class="gbar"><i style="width:${p}%"></i></div></div>`
+    + (g.completed ? `<div class="gcomp"><span class="gok">✓ Completed</span><button class="gre" data-greopen="${esc(gid)}">Reopen</button></div>` : (g.target > 0 && g.saved >= g.target ? `<div class="greach"><span class="gok">✓ Goal reached</span><button class="gmark" data-gdone="${esc(gid)}">Mark as done</button></div>` : ""))
     + `<div class="shd"><span>Monthly savings</span></div>`
     + chartHTML(gid, "g" + gid, true, avg)
     + `<div class="shd"><span>History</span></div></div>`
-    + `<div class="svscroll"><div class="hcard svlist">${ents.length ? histRows(ents) : '<div class="hempty">No entries yet</div>'}</div></div>`;
+    + `<div class="svscroll"><div class="hcard svlist">${ents.length ? histRows(ents) : '<div class="hempty">Nothing added yet.</div>'}</div></div>`;
   el.querySelectorAll(".chc").forEach(chartInit);
   savGid = gid; syncSavFab();
 }
@@ -604,7 +611,7 @@ function openGoalForm(gid) {
   sheet.innerHTML = `<div class="hd"></div><h3 class="gfh">${g ? "Edit saving goal" : "Add saving goal"}</h3>`
     + `<label class="grow"><span>Goal name</span><input id="gName" maxlength="30" placeholder="Not set" value="${esc(g ? g.name : "")}"></label>`
     + `<label class="grow"><span>Target amount</span><input id="gTarget" inputmode="decimal" placeholder="Set amount" value="${esc(g ? fmtIn(g.target) : "")}"></label>`
-    + `<label class="grow"><span>Where it's kept</span><input id="gWhere" maxlength="24" placeholder="Not set" value="${esc(g ? g.where || "" : "")}"></label>`
+    + `<div class="grow wpick" data-wpick="1"><span>Where it's kept</span><b id="gWhereV">${esc(g && g.where ? g.where : "Not set")}</b></div>` + `<div class="wlist" id="gWhereList" hidden>${["Bank", "Liquid Fund", "Cash", "Chit Fund", "Other"].map(o => `<button type="button" class="wopt${g && g.where === o ? " on" : ""}" data-wopt="${o}">${o}</button>`).join("")}</div>` + `<input id="gWhere" type="hidden" value="${esc(g ? g.where || "" : "")}">`
     + (g ? "" : `<label class="grow"><span>Already saved</span><input id="gSaved" inputmode="decimal" placeholder="Not set"></label>`)
     + `<button class="save gbtn" id="gSave">${g ? "Save changes" : "Add Goal"}</button>`;
   gformCheck(); showSheet();
@@ -668,14 +675,14 @@ function mSave() {
   if (MS.eid) {
     const e = S.gent.find(x => x.id === MS.eid); if (!e) return;
     const base = before - (e.kind === "wd" ? -e.amt : e.amt), nxt = base + (MS.mode === "wd" ? -a : a);
-    if (nxt < 0) { alert("Only " + sfmt(base) + " is available in " + g.name + "."); return; }
+    if (nxt < 0) { alert("Only " + fmt(base) + " is available in " + g.name + "."); return; }
     e.amt = a; e.kind = MS.mode === "wd" ? "wd" : (e.kind === "start" ? "start" : "add"); e.note = MS.note.trim(); e.date = MS.date; e.u = now;
     g.u = now; recalcGoals(); save();
     const after = g.saved || 0; MS = null; hideSheet(); renderIns();
     showJar({ amt: Math.abs(after - before), name: g.name, total: after, out: after < before, p0: before / g.target * 100, p1: after / g.target * 100 });
     return;
   }
-  if (MS.mode === "wd" && a > before) { alert("Only " + sfmt(before) + " is saved in " + g.name + "."); return; }
+  if (MS.mode === "wd" && a > before) { alert("Only " + fmt(before) + " is saved in " + g.name + "."); return; }
   const kind = MS.mode === "wd" ? "wd" : "add";
   S.gent.push({ id: crypto.randomUUID(), gid: g.id, kind, amt: a, note: MS.note.trim(), date: MS.date, u: now });
   g.u = now; recalcGoals(); save();
@@ -732,15 +739,23 @@ function showJar(info) {
   const N = 20, cnt = p => Math.round(Math.max(0, Math.min(100, p)) / 100 * N);
   const c0 = cnt(info.p0), c1 = cnt(info.p1), lo = Math.min(c0, c1), hi = Math.max(c0, c1), removing = c1 < c0;
   const jv = box.querySelector(".jv");
-  jv.textContent = (out ? "−" : "+") + sfmt(info.amt); jv.className = "jv " + (out ? "neg" : "pos");
+  jv.textContent = (out ? "−" : "+") + fmt(info.amt); jv.className = "jv " + (out ? "neg" : "pos");
   if (!box.querySelector(".jlvl")) { const lv = document.createElement("i"); lv.className = "jlvl"; box.appendChild(lv); }
   box.querySelectorAll(".coin").forEach(c => c.remove());
   const place = (c, i) => { c.style.left = (8 + (i % 3) * 28 + (Math.floor(i / 3) % 2) * 13) + "px"; c.style.bottom = (6 + Math.floor(i / 3) * 9) + "px"; };
   for (let i = 0; i < lo; i++) { const c = document.createElement("i"); c.className = "coin st"; place(c, i); box.appendChild(c); }
   for (let k = 0; k < hi - lo; k++) { const i = lo + k, c = document.createElement("i"); c.className = "coin " + (removing ? "pop" : "drop"); place(c, i); c.style.animationDelay = (k * 0.12).toFixed(2) + "s"; box.appendChild(c); }
   j.querySelector(".jn").textContent = info.name;
-  j.querySelector(".jt").innerHTML = sfmt(info.total) + " <small>saved</small>";
+  j.querySelector(".jt").innerHTML = fmt(info.total) + " <small>saved</small>";
   j.classList.add("on");
+  const reached = info.p1 >= 100 && info.p0 < 100 && !out;
+  box.classList.toggle("reached", reached);
+  j.querySelectorAll(".cf").forEach(e => e.remove()); box.querySelectorAll(".jok").forEach(e => e.remove());
+  if (reached) {
+    const ok = document.createElement("div"); ok.className = "jok"; ok.textContent = "✓ You saved for " + info.name; box.appendChild(ok);
+    const cols = ["#4ade80", "#f5c542", "#ff6b6b", "#7dd3fc", "#c4b5fd"];
+    for (let i = 0; i < 36; i++) { const c = document.createElement("i"); c.className = "cf"; c.style.left = (50 + (Math.random() - 0.5) * 70) + "%"; c.style.top = (34 + Math.random() * 20) + "%"; c.style.background = cols[i % cols.length]; c.style.setProperty("--dx", ((Math.random() - 0.5) * 220).toFixed(0) + "px"); c.style.animationDelay = (Math.random() * 0.3).toFixed(2) + "s"; j.appendChild(c); }
+  }
   clearTimeout(jarT); jarT = setTimeout(() => j.classList.remove("on"), 2600);
 }
 /* Delete confirmations */
@@ -796,7 +811,7 @@ function askDeleteEntry(eid) {
 }
 function askDeleteGoal(gid) {
   const g = S.goals.find(x => x.id === gid); if (!g) return;
-  askConfirm("Delete goal?", `${g.name} and its ${fmt(g.saved)} history will be deleted. This can't be undone.`, "Delete", () => {
+  askConfirm("Delete goal?", `${g.name} will be deleted. This can't be undone.`, "Delete", () => {
     const now = Date.now(); S.del[gid] = now; gEnts(gid).forEach(e => { S.del[e.id] = now; });
     S.gent = S.gent.filter(e => e.gid !== gid); S.goals = S.goals.filter(x => x.id !== gid);
     if (savGid === gid) savGid = null;
@@ -859,6 +874,9 @@ $("#insBody").onclick = e => {
   if (hit("[data-lndel]")) return askDeleteLoan(hit("[data-lndel]").dataset.lndel);
   if (hit("[data-lntray]")) { const b = hit("[data-lntray]"); return ldTrayAct(b.dataset.lid, b.dataset.pid, b.dataset.lntray === "yes"); }
   if (hit("[data-sdel]")) return askDeleteEntry(hit("[data-sdel]").dataset.sdel);
+  if (hit("[data-cmp]")) { compOpen = !compOpen; return renderIns(); }
+  if (hit("[data-gdone]")) return setGoalDone(hit("[data-gdone]").dataset.gdone, true);
+  if (hit("[data-greopen]")) return setGoalDone(hit("[data-greopen]").dataset.greopen, false);
   if (hit("[data-gdel]")) return askDeleteGoal(hit("[data-gdel]").dataset.gdel);
   if (hit("[data-gopen]")) { savGid = hit("[data-gopen]").dataset.gopen; return renderIns(); }
   if (hit("[data-gedit]")) return openGoalForm(hit("[data-gedit]").dataset.gedit);
@@ -2149,4 +2167,9 @@ $("#dueBox").onclick = e => { // the Yes and Not yet answers
 };
 $("#greet").onclick = () => openNetWorth(); // tap the net worth line to see it over time
 attachDueSwipe();
+sheet.addEventListener("click", e => { // the Where it's kept picker in the add goal form
+  const p = e.target.closest("[data-wpick]"), o = e.target.closest("[data-wopt]");
+  if (p) { const l = $("#gWhereList"); if (l) l.hidden = !l.hidden; return; }
+  if (o && $("#gWhere")) { const v = o.dataset.wopt; $("#gWhere").value = v; $("#gWhereV").textContent = v; sheet.querySelectorAll(".wopt").forEach(b => b.classList.toggle("on", b === o)); $("#gWhereList").hidden = true; }
+});
 $("#emiBtn").onclick = () => emiReminders();
