@@ -294,7 +294,7 @@ body{overflow:hidden;overflow:clip}
 .cc .b{display:block;width:10px;border-radius:5px;background:#545454}
 .cc .b.cur{background:#348c54}
 .cc .b.neg{background:#7a3a3a}
-.cc .d{display:block;width:6px;height:6px;border-radius:50%;background:#444;margin-bottom:2px}
+.cc .d{display:block;width:6px;height:6px;border-radius:50%;background:#444;margin-bottom:0}
 .cc.sel .b{background:#48dc80}
 .cc.sel .b.neg{background:#ff5f5f}
 .cc.sel .d{background:#fff}
@@ -743,10 +743,35 @@ body{overflow:hidden;overflow:clip}
 .wlist[hidden]{display:none}
 .wopt{height:44px;border:0;border-radius:22px;background:#1f1f1f;color:#8e8e93;font-family:inherit;font-size:15px}
 .wopt.on{background:#2c2c2e;color:#fff;font-weight:600}
-#jarfx .jbox.reached{box-shadow:0 0 0 2px #4ade80,0 0 28px rgba(74,222,128,.45)}
+#jarfx .jbox.reached svg *{stroke:#4ade80!important}
 #jarfx .jok{color:#4ade80;font-size:14px;margin-top:8px;text-align:center}
 #jarfx .cf{position:fixed;width:7px;height:7px;border-radius:2px;pointer-events:none;animation:cfly 1.7s ease-out forwards}
 @keyframes cfly{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--dx,0px),260px) rotate(560deg);opacity:0}}
+/* v2.3.54 Savings: smaller goal cards and history rows, full bars in the charts, year labels without lines, a smaller completed row, the reached burst */
+.gcard{padding:12px 14px}
+.gcard .gname{font-size:13px;line-height:1.25}
+.gcard .gamt{font-size:12px}
+.gcard .gamt small{font-size:11px}
+.gcard .gamt .chev{font-size:14px;margin-left:4px}
+.gcard .gbar{height:6px;margin-top:9px}
+.hcard .row{padding:8px 14px;gap:10px}
+.hcard .row .n,.hcard .row .a{font-size:12.5px}
+.hcard .badge{width:28px;height:28px;border-radius:8px;font-size:10.5px}
+.hcard .badge small{font-size:6.5px}
+.hrow::after{left:52px}
+.hrow.yend::after{display:none}
+.yrsep{justify-content:center}
+.yrsep::before,.yrsep::after{display:none}
+.chc.big .cc{height:80px}
+.chc.big .chs{top:64px}
+.chc.big .chm{bottom:14px}
+.crow .swc{padding:12px 14px;font-size:13px}
+.crow .ck{font-size:13px}
+@keyframes cfBurst{0%{transform:translate(-50%,-50%) rotate(0deg);opacity:1}70%{opacity:1}100%{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) rotate(var(--r));opacity:0}}
+#jarfx .cf{position:fixed;left:50%;top:340px;width:7px;height:10px;border-radius:2px;pointer-events:none;animation:cfBurst var(--t,2s) cubic-bezier(.15,.7,.25,1) both}
+#jarfx .cf.dot{width:6px;height:6px;border-radius:50%}
+#jarfx{background:rgba(0,0,0,.94)}
+body.jarOn .chv,body.jarOn .chm{visibility:hidden}
 </style></head><body>
 <div id="stage"><header>
 <button id="walletBtn" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h11v3M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6a2 2 0 0 1-2-1zM16 13.5h2"/></svg></button>
@@ -777,14 +802,14 @@ body{overflow:hidden;overflow:clip}
 <label class="menu" id="impL">Import Data<input type="file" id="imp" accept=".json,application/json" hidden></label>
 <button class="menu" id="lo" hidden>Log Out</button>
 <button class="menu red" id="er">Erase Data</button>
-</div><div class="ver">v2.3.53</div></section>
+</div><div class="ver">v2.3.55</div></section>
 
 <section class="page" id="search"><div class="top"><button data-close aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input id="sq" class="fi sin" type="search" placeholder="Search description, category or amount" autocomplete="off" autocapitalize="off" enterkeyhint="search"></div>
 <div class="seg" id="sType"><button data-s="all" class="on">All</button><button data-s="expense">Expense</button><button data-s="income">Income</button></div>
 <div class="fl" id="sPer"></div><div class="fl" id="sCat"></div><div id="sSum"></div><div id="sList"></div></section>
 <div id="scrim"></div><div class="sheet" id="sheet"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<div id="jarfx"><div class="jbox"><svg viewBox="0 0 98 156"><path d="M34 4H64V16C64 26 92 30 92 46V142Q92 152 82 152H16Q6 152 6 142V46C6 30 34 26 34 16Z" fill="rgba(255,255,255,.02)" stroke="#4a4a4a" stroke-width="3" stroke-linejoin="round"/></svg><div class="jv"></div></div><div class="jn"></div><div class="jt"></div></div>
+<div id="jarfx"><div class="jbox"><svg viewBox="0 0 98 156"><path d="M16 4H82L92 20V142Q92 152 82 152H16Q6 152 6 142V20Z" fill="rgba(255,255,255,.02)" stroke="#4a4a4a" stroke-width="3" stroke-linejoin="round"/></svg><div class="jv"></div></div><div class="jn"></div><div class="jt"></div></div>
 <div id="cfm"><div class="cfmbox"><b></b><p></p><button></button></div></div>
 <script src="app.js"></script>
 </body></html>
