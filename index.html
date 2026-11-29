@@ -708,6 +708,17 @@ body{overflow:hidden;overflow:clip}
 #soonBox .soonTop + .soonRow{border-top:0}
 #soonBox .soonName{flex:1;min-width:0;font-size:14px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #soonBox .soonAmt{font-size:14px;font-weight:500;color:#cfcfcf}
+#soonBox .soonCard{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+/* the EMI cards above the Home list: swipe to hide for today; the due-today and overdue cards also carry Yes and Not yet */
+#dueBox{max-height:max(120px,calc(100vh - 640px));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#dueBox .dueCard{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+#dueBox .soonTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:6px}
+#dueBox .soonTop small:first-child{font-size:9px;letter-spacing:1.2px;text-transform:uppercase;color:#666}
+#dueBox .soonTop small:last-child{font-size:12px;color:#8e8e93}
+#dueBox .soonRow{display:flex;align-items:center;gap:12px;height:50px}
+#dueBox .soonName{flex:1;min-width:0;font-size:14px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dueBox .soonAmt{font-size:14px;font-weight:500;color:#cfcfcf}
+#dueBox .ask{margin-top:4px;padding-top:12px;border-top:1px solid #202020}
 </style></head><body>
 <div id="stage"><header>
 <button id="walletBtn" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h11v3M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6a2 2 0 0 1-2-1zM16 13.5h2"/></svg></button>
@@ -738,7 +749,7 @@ body{overflow:hidden;overflow:clip}
 <label class="menu" id="impL">Import Data<input type="file" id="imp" accept=".json,application/json" hidden></label>
 <button class="menu" id="lo" hidden>Log Out</button>
 <button class="menu red" id="er">Erase Data</button>
-</div><div class="ver">v2.3.50</div></section>
+</div><div class="ver">v2.3.52</div></section>
 
 <section class="page" id="search"><div class="top"><button data-close aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input id="sq" class="fi sin" type="search" placeholder="Search description, category or amount" autocomplete="off" autocapitalize="off" enterkeyhint="search"></div>
 <div class="seg" id="sType"><button data-s="all" class="on">All</button><button data-s="expense">Expense</button><button data-s="income">Income</button></div>
