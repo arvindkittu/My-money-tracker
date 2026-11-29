@@ -1442,9 +1442,45 @@ async function shareIcs(summary, desc, rrule, d, h, m) {
   if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (err) { if (err.name === "AbortError") return; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
 }
+// ---------- EMI reminders for the phone ----------
+// Active loans: EMI loans with installments still to pay.
+function emiActive() { return S.loans.filter(l => l.kind === "emi" && !l.cleared && l.done < l.n && l.start); }
+const icsText = s => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+// calendar lines are folded at 75 bytes, never inside a character
+const icsFold = line => { const out = []; let cur = "", n = 0; for (const ch of line) { const b = new TextEncoder().encode(ch).length; if (n + b > 75) { out.push(cur); cur = " " + ch; n = 1 + b; } else { cur += ch; n += b; } } out.push(cur); return out.join("\r\n"); };
+// The next 12 EMIs of each active loan, at 9:00 am on the due day, with alarms the day before and on the day.
+// Each EMI has its own fixed ID, so adding the file again updates the same reminders instead of making copies.
+// Settings can tell when the reminders in the calendar are out of date: this signs the active EMI loans
+function emiSig() { return emiActive().map(l => [l.id, l.name, l.emi, l.n, l.start, l.done].join("|")).join(";"); }
+function markEmiSent() { localStorage.setItem("mm3emiSig", emiSig()); }
+// One repeating reminder per loan. It starts on the next due day and counts the EMIs left. When an EMI is paid and the file is added
+// again, the same reminder (same ID) moves on, so the paid EMI stops alerting.
+function emiIcs() {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z", seq = Math.floor(Date.now() / 60000);
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//My Money//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:My Money EMIs"];
+  emiActive().forEach(l => {
+    const day = ldNext(l).replace(/-/g, "");
+    lines.push("BEGIN:VEVENT", "UID:emi-" + l.id + "@mymoney", "SEQUENCE:" + seq, "DTSTAMP:" + stamp, "DTSTART:" + day + "T090000", "DTEND:" + day + "T091500",
+      "RRULE:FREQ=MONTHLY;COUNT=" + (l.n - l.done),
+      "SUMMARY:" + icsText("EMI " + fmt(l.emi) + " for " + l.name), "DESCRIPTION:" + icsText("EMI " + (l.done + 1) + " of " + l.n + ". Record it in My Money on Home once it is paid."),
+      "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", "DESCRIPTION:" + icsText("EMI due tomorrow: " + l.name), "END:VALARM",
+      "BEGIN:VALARM", "TRIGGER:PT0S", "ACTION:DISPLAY", "DESCRIPTION:" + icsText("EMI due today: " + l.name), "END:VALARM", "END:VEVENT");
+  });
+  lines.push("END:VCALENDAR");
+  return lines.map(icsFold).join("\r\n") + "\r\n";
+}
+// Shares the file the same way the daily reminder does: the share sheet when it is available, otherwise a download
+async function emiReminders() {
+  if (!emiActive().length) { toast("No active EMI loans to remind about"); return; }
+  const f = new File([emiIcs()], "my-money-emi-reminders.ics", { type: "text/calendar" });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); markEmiSent(); return; } catch (err) { if (err.name === "AbortError") return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); markEmiSent();
+  toast("Open the file to add or update your EMI reminders");
+}
 function refreshDaily() {
   const v = localStorage.getItem("mm3daily");
   $("#dailyVal").textContent = v ? new Date(2000, 0, 1, +v.slice(0, 2), +v.slice(3)).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "Off";
+  const ev = $("#emiVal"), st = localStorage.getItem("mm3emiSig"), k = emiActive().length; if (ev) ev.textContent = k ? k + (k === 1 ? " loan" : " loans") + (st && st !== emiSig() ? " · update" : "") : "None";
 }
 async function dailyReminder() {
   const a = (prompt("Daily reminder time, 24-hour (for example 21:00). Type off to clear.", localStorage.getItem("mm3daily") || "21:00") || "").trim().toLowerCase();
@@ -2081,3 +2117,4 @@ $("#dueBox").onclick = e => { // the Yes and Not yet answers
   else if (n) holdDueEmi(n.dataset.dueNo);
 };
 $("#greet").onclick = () => openNetWorth(); // tap the net worth line to see it over time
+$("#emiBtn").onclick = () => emiReminders();
