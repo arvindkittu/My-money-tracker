@@ -1086,22 +1086,53 @@ function renderLoanDetail(el, l) {
 }
 
 /* ---------- Actions on a loan ---------- */
-// The EMIs due today or earlier that are not answered yet. "Yes" records the EMI and its expense on the due day; "Not yet" hides the question until tomorrow.
-// Loan EMIs due in the next few days. Today's and overdue ones are handled by the question above.
-function renderSoon() {
-  const box = $("#soonBox"); if (!box) return;
-  const days = 7, t = today(), lim = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) + days));
-  const items = S.loans.filter(l => l.kind === "emi" && !l.cleared && l.done < l.n && l.start && ldNext(l) > t && ldNext(l) <= lim).map(l => ({ l, d: ldNext(l) })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
-  if (!items.length) { box.innerHTML = ""; return; }
-  const total = items.reduce((s, x) => s + x.l.emi, 0);
-  box.innerHTML = '<div class="soonCard"><div class="soonTop"><small>Due soon</small><small>' + sfmt(total) + " in the next " + days + " days</small></div>" +
-    items.map(({ l, d }) => '<div class="soonRow"><div class="badge">' + d.slice(8) + "<small>" + mname(d, { month: "short" }).toUpperCase() + '</small></div><span class="soonName">' + esc(l.name) + '</span><span class="soonAmt">' + sfmt(l.emi) + "</span></div>").join("") + "</div>";
-}
+// Each loan that is due within 2 days, due today or overdue has one card, until it is paid. Swiping it, or Not yet, hides it for today; it comes back the next day.
+function dayNum(s) { return Math.round(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8)) / 864e5); }
 function renderDue() {
   const box = $("#dueBox"); if (!box) return;
   const t = today();
-  const items = S.loans.filter(l => l.kind === "emi" && !l.cleared && l.done < l.n && l.start && ldNext(l) <= t && l.hold !== t).map(l => ({ l, d: ldNext(l) })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
-  box.innerHTML = items.map(({ l, d }) => '<div class="dueCard"><div class="ask"><p>' + sfmt(l.emi) + " EMI for " + esc(l.name) + (d === t ? " is due today." : " was due " + ldFmtD(d) + ".") + ' Did you pay it?</p><div class="ab"><button class="ay" data-due-yes="' + esc(l.id) + '" data-due="' + d + '">Yes</button><button class="an" data-due-no="' + esc(l.id) + '">Not yet</button></div></div></div>').join("");
+  const items = S.loans.filter(l => l.kind === "emi" && !l.cleared && l.done < l.n && l.start && l.hold !== t).map(l => ({ l, d: ldNext(l) })).filter(x => dayNum(x.d) - dayNum(t) <= 2).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  box.innerHTML = items.map(({ l, d }) => {
+    const left = dayNum(d) - dayNum(t), label = left > 0 ? "Due in " + left + (left === 1 ? " day" : " days") : left === 0 ? "Due today" : "Overdue";
+    const ask = left <= 0 ? '<div class="ask"><p>Did you pay it?</p><div class="ab"><button class="ay" data-due-yes="' + esc(l.id) + '" data-due="' + d + '">Yes</button><button class="an" data-due-no="' + esc(l.id) + '">Not yet</button></div></div>' : "";
+    return '<div class="dueCard" data-due-id="' + esc(l.id) + '"><div class="soonTop"><small>' + label + "</small><small>Swipe to hide for today</small></div>" +
+      '<div class="soonRow"><div class="badge">' + d.slice(8) + "<small>" + mname(d, { month: "short" }).toUpperCase() + '</small></div><span class="soonName">' + esc(l.name) + '</span><span class="soonAmt">' + sfmt(l.emi) + "</span></div>" + ask + "</div>";
+  }).join("");
+}
+// The due-soon box is now part of the EMI cards above, so it is kept empty
+function renderSoon() { const b = $("#soonBox"); if (b) b.innerHTML = ""; }
+// Swiping a card hides it for today. It comes back the next day, and every day until the EMI is paid. Undo brings it back at once.
+function clearDue(card) {
+  const l = S.loans.find(x => x.id === card.dataset.dueId); if (!l) { renderDue(); return; }
+  const prev = l.hold; l.hold = today(); l.u = Date.now(); save(); renderDue();
+  toast("Hidden for today", () => { l.hold = prev; l.u = Date.now(); save(); renderDue(); });
+}
+// A card is hidden for today once it is dragged a short distance to the left or the right. A shorter movement snaps back.
+function attachDueSwipe() {
+  const box = $("#dueBox"); let g = null;
+  box.addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return; // the Yes and Not yet buttons keep their taps
+    const card = e.target.closest(".dueCard"); if (!card) return;
+    g = { card, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false };
+    try { card.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  box.addEventListener("pointermove", e => {
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.on) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return; g.on = true; g.card.style.transition = "none"; }
+    g.dx = dx; g.card.style.transform = "translateX(" + dx + "px)"; g.card.style.opacity = String(Math.max(0.35, 1 - Math.abs(dx) / 260));
+  });
+  const end = e => {
+    if (!g || e.pointerId !== g.id) return;
+    const card = g.card, dx = g.dx, on = g.on; g = null;
+    if (!on) return;
+    card.style.transition = "transform .2s ease, opacity .2s ease";
+    if (Math.abs(dx) > 90) {
+      const w = card.offsetWidth; card.style.transform = "translateX(" + (dx < 0 ? -w - 40 : w + 40) + "px)"; card.style.opacity = "0";
+      setTimeout(() => clearDue(card), 200);
+    } else { card.style.transform = ""; card.style.opacity = ""; }
+  };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
 }
 function payDueEmi(lid, due) { // the Yes answer: records the EMI for its due day, with the expense it adds
   const l = S.loans.find(x => x.id === lid);
@@ -2117,4 +2148,5 @@ $("#dueBox").onclick = e => { // the Yes and Not yet answers
   else if (n) holdDueEmi(n.dataset.dueNo);
 };
 $("#greet").onclick = () => openNetWorth(); // tap the net worth line to see it over time
+attachDueSwipe();
 $("#emiBtn").onclick = () => emiReminders();
