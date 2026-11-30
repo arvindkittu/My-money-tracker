@@ -534,20 +534,13 @@ function chartInit(card) {
   };
   const at = Math.max(0, keys.indexOf(chSel[id] || cur));
   scr.scrollLeft = at * 28;
-  // the tallest column of the months on screen reaches the top; the others scale to it
-  const rescale = () => {
-    const first = Math.max(0, Math.round(scr.scrollLeft / 28)), win = keys.slice(first, first + Math.ceil(scr.clientWidth / 28) + 2);
-    const mx = Math.max(1, ...win.map(k => Math.abs(net[k] || 0)));
-    card.querySelectorAll(".cc").forEach((cc, i) => { const v = net[keys[i]] || 0, b = cc.querySelector(".b"); if (b) b.style.height = Math.max(12, Math.round(Math.abs(v) / mx * 72)) + "px"; });
-  };
-  rescale();
   show(keys[at]);
   let raf = 0;
   scr.addEventListener("scroll", () => {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
       const i = Math.max(0, Math.min(keys.length - 1, Math.round(scr.scrollLeft / 28)));
-      if (chSel[id] !== keys[i]) { chSel[id] = keys[i]; rescale(); show(keys[i]); }
+      if (chSel[id] !== keys[i]) { chSel[id] = keys[i]; show(keys[i]); }
     });
   }, { passive: true });
 }
@@ -622,10 +615,10 @@ function openGoalForm(gid) {
   sheet.innerHTML = `<div class="hd"></div><h3 class="gfh">${g ? "Edit saving goal" : "Add saving goal"}</h3>`
     + `<label class="grow"><span>Goal name</span><input id="gName" maxlength="30" placeholder="Not set" value="${esc(g ? g.name : "")}"></label>`
     + `<label class="grow"><span>Target amount</span><input id="gTarget" inputmode="decimal" placeholder="Set amount" value="${esc(g ? fmtIn(g.target) : "")}"></label>`
-    + `<div class="grow wpick" data-wpick="1"><span>Where it's kept</span><b id="gWhereV">${esc(g && g.where ? g.where : "Not set")}</b></div>` + `<div class="wlist" id="gWhereList" hidden>${["Bank", "Liquid Fund", "Cash", "Chit Fund", "Other"].map(o => `<button type="button" class="wopt${g && g.where === o ? " on" : ""}" data-wopt="${o}">${o}</button>`).join("")}</div>` + `<input id="gWhere" type="hidden" value="${esc(g ? g.where || "" : "")}">`
+    + `<div class="gwcard"><div class="wpick" data-wpick="1"><span>Where it's kept</span><b id="gWhereV" class="${g && g.where ? "" : "nv"}">${esc(g && g.where ? g.where : "Not set")}</b></div><div class="gwh" id="gWhereList">${["Bank", "Liquid Fund", "Cash", "Chit Fund", "Other"].map(o => `<button type="button" class="wopt" data-wopt="${o}">${o}</button>`).join("")}</div></div>` + `<input id="gWhere" type="hidden" value="${esc(g ? g.where || "" : "")}">`
     + (g ? "" : `<label class="grow"><span>Already saved</span><input id="gSaved" inputmode="decimal" placeholder="Not set"></label>`)
     + `<button class="save gbtn" id="gSave">${g ? "Save changes" : "Add Goal"}</button>`;
-  gformCheck(); showSheet();
+  gformCheck(); showSheet(); requestAnimationFrame(wheelSetup);
 }
 function gformCheck() {
   const n = $("#gName"), t = $("#gTarget"), b = $("#gSave");
@@ -1600,7 +1593,7 @@ function defaultCat(t) {
 (function () { // swipe down anywhere on a sheet to close it (touch)
   let t0 = false, y0 = 0, x0 = 0, dy = 0, drag = false, scroller = null;
   sheet.addEventListener("touchstart", e => {
-    if (e.touches.length !== 1 || e.target.closest("input,.ruler,.wheel,.lnRwin")) { t0 = false; return; }
+    if (e.touches.length !== 1 || e.target.closest("input,.ruler,.wheel,.lnRwin,.gwh")) { t0 = false; return; }
     scroller = e.target.closest(".cats"); // a scrolling list only starts a drag when it is at the top
     y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; drag = false; t0 = true;
   }, { passive: true });
@@ -2187,9 +2180,37 @@ $("#dueBox").onclick = e => { // the Yes and Not yet answers
 };
 $("#greet").onclick = () => openNetWorth(); // tap the net worth line to see it over time
 attachDueSwipe();
-sheet.addEventListener("click", e => { // the Where it's kept picker in the add goal form
-  const p = e.target.closest("[data-wpick]"), o = e.target.closest("[data-wopt]");
-  if (p) { const l = $("#gWhereList"); if (l) l.hidden = !l.hidden; return; }
-  if (o && $("#gWhere")) { const v = o.dataset.wopt; $("#gWhere").value = v; $("#gWhereV").textContent = v; sheet.querySelectorAll(".wopt").forEach(b => b.classList.toggle("on", b === o)); $("#gWhereList").hidden = true; }
+/* Where it's kept: a scroll wheel inside the card; the option in the middle is the one chosen */
+let wheelT = 0;
+function wheelShow(w) { // highlights the option in the middle and fades the others by distance
+  const mid = w.scrollTop + w.clientHeight / 2, opts = [...w.querySelectorAll(".wopt")];
+  let best = null, bd = Infinity;
+  opts.forEach(o => { const d = Math.abs(o.offsetTop + o.offsetHeight / 2 - mid); if (d < bd) { bd = d; best = o; } });
+  opts.forEach(o => { const steps = Math.round(Math.abs(o.offsetTop + o.offsetHeight / 2 - mid) / 32); o.classList.toggle("on", o === best); o.style.opacity = steps === 0 ? "1" : steps === 1 ? ".55" : ".3"; });
+  return best;
+}
+function wheelCentre(w, o, smooth) { w.scrollTo({ top: o.offsetTop + o.offsetHeight / 2 - w.clientHeight / 2, behavior: smooth ? "smooth" : "auto" }); }
+function wheelWrite(o) { // puts the chosen option into the form and its row
+  const h = $("#gWhere"), row = $("#gWhereV"), v = o.dataset.wopt;
+  if (h) h.value = v;
+  if (row) { row.textContent = v; row.classList.remove("nv"); }
+}
+function wheelSetup() { // opens centred on the saved choice; with none, the first option shows but is not chosen
+  const w = $("#gWhereList"); if (!w) return;
+  const cur = $("#gWhere") ? $("#gWhere").value : "", pick = [...w.querySelectorAll(".wopt")].find(o => o.dataset.wopt === cur) || w.querySelector(".wopt");
+  wheelCentre(w, pick, false); wheelShow(w);
+}
+sheet.addEventListener("scroll", e => { // a drag settles on the middle option, which is then written
+  const w = e.target; if (!w || w.id !== "gWhereList") return;
+  wheelShow(w); clearTimeout(wheelT);
+  wheelT = setTimeout(() => {
+    if (!w.isConnected) return;
+    const o = wheelShow(w);
+    if (o && $("#gWhere") && $("#gWhere").value !== o.dataset.wopt) wheelWrite(o);
+  }, 120);
+}, true);
+sheet.addEventListener("click", e => { // a tap centres that option and chooses it
+  const o = e.target.closest("#gWhereList .wopt"); if (!o) return;
+  wheelCentre(o.parentElement, o, true); wheelWrite(o); wheelShow(o.parentElement);
 });
 $("#emiBtn").onclick = () => emiReminders();
