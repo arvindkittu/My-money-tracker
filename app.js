@@ -321,7 +321,7 @@ let user = null, syncMsg = "", syncing = false, st = null;
 const schedSync = () => { if (user) { clearTimeout(st); st = setTimeout(syncNow, 1500); } };
 function setMsg(m) { syncMsg = m; refreshAcct(); }
 function refreshAcct() {
-  $("#acct").textContent = user ? user.email + (syncMsg ? " · " + syncMsg : "") : "Sign in to sync";
+  $("#acct").textContent = user ? user.email + (syncMsg ? " · " + syncMsg : "") : "Log in to sync";
   document.querySelector(".em").textContent = user ? user.email : "Data is stored on this device";
   $("#lo").hidden = !user;
 }
@@ -367,27 +367,45 @@ function claimDevice() {
   }
   localStorage.setItem("mm3owner", user.id); return true;
 }
-function openAuth() {
+/* Log in and Create ID are two separate pages. Creating an ID opens Log in with the email filled in. */
+const appUrl = () => location.origin + location.pathname; // the verification and reset links return to the address the app was opened from
+function openLogin(msg, em0) {
   sheet.className = "sheet";
-  sheet.innerHTML = `<div class="hd"></div><h3>Sign in</h3><p class="sub">Sync your data across devices</p>
+  sheet.innerHTML = `<div class="hd"></div><h3>Log in</h3><p class="sub">Sync your data across devices</p>
+  <input class="fi" id="em" type="email" autocomplete="email" placeholder="Email" value="${esc(em0 || "")}">
+  <input class="fi" id="pw" type="password" autocomplete="current-password" placeholder="Password">
+  <div class="msg" id="am">${esc(msg || "")}</div><button class="save wide" id="si" style="margin-top:6px">Log in</button>
+  <button class="ghost" id="goCreate">Create ID</button><button class="ghost" id="fp">Forgot password?</button>`;
+  showSheet();
+}
+function openCreate() {
+  sheet.className = "sheet";
+  sheet.innerHTML = `<div class="hd"></div><h3>Create ID</h3><p class="sub">We send a verification link to this email</p>
   <input class="fi" id="em" type="email" autocomplete="email" placeholder="Email">
-  <input class="fi" id="pw" type="password" autocomplete="current-password" placeholder="Password (min 6 characters)">
-  <div class="msg" id="am"></div><button class="save wide" id="si" style="margin-top:6px">Sign in</button>
-  <button class="ghost" id="su2">Create account</button><button class="ghost" id="fp">Forgot password?</button>`;
+  <input class="fi" id="pw" type="password" autocomplete="new-password" placeholder="Password (min 6 characters)">
+  <input class="fi" id="pw2" type="password" autocomplete="new-password" placeholder="Confirm password">
+  <div class="msg" id="am"></div><button class="save wide" id="cu" style="margin-top:6px">Create ID</button>
+  <button class="ghost" id="goLogin">I already have an ID</button>`;
   showSheet();
 }
 sheet.addEventListener("click", async e => {
-  const id = e.target.id; if (!["si", "su2", "fp"].includes(id)) return;
+  const id = e.target.id;
+  if (id === "goCreate") return openCreate();
+  if (id === "goLogin") return openLogin();
+  if (!["si", "cu", "fp"].includes(id)) return;
   const em = $("#em").value.trim(), pw = $("#pw").value, am = $("#am");
   if (!sb) { am.textContent = "Cloud library not loaded. Go online and reload."; return; }
   if (!em) { am.textContent = "Enter your email."; return; }
   if (id !== "fp" && pw.length < 6) { am.textContent = "Password must be at least 6 characters."; return; }
+  if (id === "cu" && pw !== $("#pw2").value) { am.textContent = "The two passwords do not match."; return; }
   am.textContent = "Please wait…";
   try {
-    if (id === "fp") { const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }); if (error) throw error; am.textContent = "Password reset email sent."; return; }
-    const r = id === "si" ? await sb.auth.signInWithPassword({ email: em, password: pw }) : await sb.auth.signUp({ email: em, password: pw });
+    if (id === "fp") { const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: appUrl() }); if (error) throw error; am.textContent = "Password reset email sent."; return; }
+    if (id === "si") { const r = await sb.auth.signInWithPassword({ email: em, password: pw }); if (r.error) throw r.error; hideSheet(); return; }
+    const r = await sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: appUrl() } });
     if (r.error) throw r.error;
-    if (r.data.session) hideSheet(); else am.textContent = "Check your email to confirm, then sign in.";
+    if (r.data.session) hideSheet(); // the project signs a new ID in at once
+    else openLogin("ID created. Open the verification link we sent to " + em + ", then log in here.", em);
   } catch (err) { am.textContent = err.message || "Something went wrong."; }
 });
 if (sb) sb.auth.onAuthStateChange((ev, s) => {
@@ -397,7 +415,7 @@ if (sb) sb.auth.onAuthStateChange((ev, s) => {
 });
 addEventListener("online", syncNow);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { runRecurring(); syncNow(); } });
-$("#acct").onclick = () => user ? syncNow() : openAuth();
+$("#acct").onclick = () => user ? syncNow() : openLogin();
 $("#lo").onclick = async () => { if (confirm("Log out? Your data stays on this device.")) { await sb.auth.signOut(); setMsg(""); } };
 
 /* ---------- Recurring ---------- */
@@ -539,6 +557,7 @@ function chartInit(card) {
   scr.addEventListener("scroll", () => {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
+      if (!scr.isConnected) return; // the chart was replaced by another page while it was moving
       const i = Math.max(0, Math.min(keys.length - 1, Math.round(scr.scrollLeft / 28)));
       if (chSel[id] !== keys[i]) { chSel[id] = keys[i]; show(keys[i]); }
     });
@@ -2050,13 +2069,19 @@ sheet.addEventListener("click", e => {
 
 /* ---------- Full-height layout on the Home Screen app ---------- */
 function fitViewport() {
+  /* only iPhone and iPad define navigator.standalone: their Home Screen apps keep the sizing they have always had */
+  const ios = navigator.standalone !== undefined;
   const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-  const h = standalone ? Math.max(innerHeight, screen.height) : innerHeight;
+  /* installed Android and Windows apps: their window is shorter than the screen, so the page follows the visible window */
+  const h = ios && standalone ? Math.max(innerHeight, screen.height) : innerHeight;
   document.documentElement.style.setProperty("--app-h", h + "px");
-  /* desktop app windows can be shorter than the screen: lift the add button onto the visible bottom edge (touch screens are unchanged) */
-  const lift = matchMedia("(any-pointer: fine)").matches ? Math.max(0, h - innerHeight) : 0;
+  /* desktop app windows can be shorter than the screen: lift the add button onto the visible bottom edge (iPhone and touch screens are unchanged) */
+  const lift = ios && matchMedia("(any-pointer: fine)").matches ? Math.max(0, h - innerHeight) : 0;
   document.documentElement.style.setProperty("--fab-lift", lift + "px");
+  /* short windows (installed Android and Windows apps): the add sheet and its keypad are made a little smaller so every row fits */
+  document.documentElement.classList.toggle("short", !ios && h < 700);
 }
+
 fitViewport(); addEventListener("resize", fitViewport); addEventListener("orientationchange", fitViewport);
 
 /* ---------- Wiring ---------- */
@@ -2069,7 +2094,6 @@ $("#list").onclick = e => {
 };
 $("#bl").onclick = () => { if (type === "expense" && range === "1M") openBudget(); };
 $("#fab").onclick = () => openAdd();
-$("#rcBtn").onclick = openRec;
 $("#dailyBtn").onclick = dailyReminder;
 $("#menuBtn").onclick = () => openPage("insights");
 $("#walletBtn").onclick = () => openPage("settings");
@@ -2213,4 +2237,39 @@ sheet.addEventListener("click", e => { // a tap centres that option and chooses 
   const o = e.target.closest("#gWhereList .wopt"); if (!o) return;
   wheelCentre(o.parentElement, o, true); wheelWrite(o); wheelShow(o.parentElement);
 });
-$("#emiBtn").onclick = () => emiReminders();
+/* ---------- Reminder page: loan EMI dates and this month's savings questions ---------- */
+function renderReminders() {
+  const t = today(), body = $("#remBody");
+  const loanRows = emiActive().map(l => ({ l, d: ldNext(l) })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).map(({ l, d }) => {
+    const left = dayNum(d) - dayNum(t);
+    const when = left < 0 ? "Overdue · was due " + dLabel(d) : left === 0 ? "Due today" : "Due " + dLabel(d);
+    return '<button class="remRow' + (left < 0 ? " late" : left === 0 ? " today" : "") + '" data-rem-loan="' + esc(l.id) + '"><span class="badge">' + d.slice(8) + "<small>" + mname(d, { month: "short" }).toUpperCase() + '</small></span><span class="nm"><b>' + esc(l.name) + "</b><small>" + when + '</small></span><span class="amt">' + sfmt(l.emi) + "</span></button>";
+  }).join("");
+  const mon = mname(t, { month: "short" }).toUpperCase();
+  const goalRows = S.goals.filter(g => !g.completed && ivAsk(g.id)).map(g => {
+    const tpl = ivTemplate(g.id);
+    return '<button class="remRow" data-rem-goal="' + esc(g.id) + '"><span class="badge">' + mon + '</span><span class="nm"><b>' + esc(g.name) + "</b><small>Did you make an investment this month?</small></span><span class=\"amt\">" + (tpl ? "Last " + sfmt(tpl.amt) : "") + "</span></button>";
+  }).join("");
+  let html = "";
+  if (loanRows) html += '<div class="shd"><span>LOANS</span></div><div class="remCard">' + loanRows + "</div>";
+  if (goalRows) html += '<div class="shd"><span>SAVINGS</span></div><div class="remCard">' + goalRows + "</div>";
+  body.innerHTML = html || '<div class="remEmpty">Nothing due right now.</div>';
+  $("#remCal").hidden = !emiActive().length;
+}
+function openReminders() { renderReminders(); showPage($("#reminders")); }
+function remOpen(kind, id) { // the Reminder page and Settings close at once; the loan or goal then opens on Insights
+  ["reminders", "settings"].forEach(pid => { const p = $("#" + pid); p.classList.remove("open"); p.style.transform = ""; p.style.transition = ""; });
+  if (slideRun) slideRun.finish();
+  stage.style.transform = ""; stage.style.transition = "";
+  syncStage();
+  tab = kind === "loan" ? "loans" : "savings";
+  if (kind === "loan") lnId = id;
+  openPage("insights");
+  if (kind === "goal") { savGid = id; renderIns(); }
+}
+$("#remBody").onclick = e => {
+  const l = e.target.closest("[data-rem-loan]"), g = e.target.closest("[data-rem-goal]");
+  if (l) remOpen("loan", l.dataset.remLoan); else if (g) remOpen("goal", g.dataset.remGoal);
+};
+$("#remBtn").onclick = openReminders;
+$("#remCal").onclick = () => emiReminders();
