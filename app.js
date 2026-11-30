@@ -289,7 +289,7 @@ function renderInsInner() {
   el.innerHTML = pieSection(by, tot) + cards.map(c => `<div class="icard"><small>${c[0]}</small><b>${c[1]}</b></div>`).join("") + '<button class="save wide" data-report="1">Share ' + mname(vm) + " report</button>";
 }
 $("#insTabs").onclick = e => { const b = e.target.closest("button"); if (!b) return; const nt = b.dataset.tab; if (nt !== tab) slideDir = TAB_ORDER.indexOf(nt) > TAB_ORDER.indexOf(tab) ? 1 : -1; tab = nt; savGid = null; if (nt === "loans") lnSel = null; renderIns(); };
-const openPage = id => { if (id === "insights") { savGid = null; renderIns(); } else { renderGreet(); refreshAcct(); refreshDaily(); } if (PAGE_MOTION[id]) slidePage($("#" + id), true); else showPage($("#" + id)); };
+const openPage = id => { if (id === "insights") { savGid = null; renderIns(); } else { renderGreet(); refreshAcct(); } if (PAGE_MOTION[id]) slidePage($("#" + id), true); else showPage($("#" + id)); };
 $$("[data-close]").forEach(b => b.onclick = () => closePage(b.closest(".page")));
 $("#nm").onclick = () => { const n = prompt("Your name", S.name); if (n && n.trim()) { S.name = n.trim().slice(0, 30); S.su = Date.now(); save(); $("#nm").textContent = S.name + " ✎"; renderGreet(); } };
 $("#bk").onclick = async () => {
@@ -1558,21 +1558,6 @@ async function emiReminders() {
   const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); markEmiSent();
   toast("Open the file to add or update your EMI reminders");
 }
-function refreshDaily() {
-  const v = localStorage.getItem("mm3daily");
-  $("#dailyVal").textContent = v ? new Date(2000, 0, 1, +v.slice(0, 2), +v.slice(3)).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "Off";
-  const ev = $("#emiVal"), st = localStorage.getItem("mm3emiSig"), k = emiActive().length; if (ev) ev.textContent = k ? k + (k === 1 ? " loan" : " loans") + (st && st !== emiSig() ? " · update" : "") : "None";
-}
-async function dailyReminder() {
-  const a = (prompt("Daily reminder time, 24-hour (for example 21:00). Type off to clear.", localStorage.getItem("mm3daily") || "21:00") || "").trim().toLowerCase();
-  if (!a) return;
-  if (a === "off") { localStorage.removeItem("mm3daily"); refreshDaily(); alert("To stop the reminders, delete the \"Log expenses\" event in the Calendar app."); return; }
-  const mt = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(a); if (!mt) { alert("Use a time like 21:00."); return; }
-  const h = +mt[1], m = +mt[2], d = new Date(); if (d.getHours() * 60 + d.getMinutes() >= h * 60 + m) d.setDate(d.getDate() + 1);
-  localStorage.setItem("mm3daily", pad(h) + ":" + pad(m)); refreshDaily();
-  await shareIcs("Log expenses in My Money", "Add today's expenses to My Money.", "FREQ=DAILY", d, h, m);
-}
-
 /* ---------- Typing mode, sheet swipe-down, transaction swipe ---------- */
 sheet.addEventListener("focusin", e => { if (e.target.id === "note") sheet.classList.add("typing"); });
 sheet.addEventListener("focusout", e => { if (e.target.id === "note") setTimeout(() => { if (document.activeElement !== e.target) sheet.classList.remove("typing"); }, 150); });
@@ -1802,6 +1787,7 @@ function animateChart(list) {
 }
 const SQ = { q: "", t: "all", per: "All", cat: "" };
 function renderSearch() {
+  const sx = $("#sqX"); if (sx) sx.hidden = !SQ.q; // the × shows only while there is text
   const now = new Date(), d3 = iso(new Date(now.getFullYear(), now.getMonth() - 2, 1)), yr = String(now.getFullYear());
   const q = SQ.q.trim().toLowerCase(), qn = q.replace(/[₹,\s]/g, ""), isNum = /^\d+(\.\d+)?$/.test(qn);
   const inPer = t => SQ.per === "All" || (SQ.per === "vm" && t.date.startsWith(vm)) || (SQ.per === "3M" && t.date >= d3) || (SQ.per === "1Y" && t.date.startsWith(yr));
@@ -1818,13 +1804,33 @@ function renderSearch() {
 }
 $("#sq").addEventListener("input", e => { SQ.q = e.target.value; renderSearch(); });
 $("#sq").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+$("#sqX").onclick = () => { SQ.q = ""; $("#sq").value = ""; renderSearch(); $("#sq").focus(); };
+
+/* Computer keyboard for the number pads (add transaction, savings deposits, loan payments): digits, Backspace and Enter press the same keys as the pad on screen */
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return; // keys a text box already handled (Enter closes it) are not repeated
+  const tg = e.target; // the element that had the key when it was pressed
+  if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return; // a text box keeps the keys
+  if (!sheet.classList.contains("open")) return;
+  const pad = sheet.querySelector(".keys, .mkeys");
+  if (!pad || pad.offsetParent === null) return; // no number pad on screen
+  const money = pad.classList.contains("mkeys");
+  let sel = null;
+  if (/^[0-9]$/.test(e.key)) sel = money ? '[data-mk="' + e.key + '"]' : '[data-k="' + e.key + '"]';
+  else if (e.key === "Backspace" || e.key === "Delete") sel = money ? '[data-mk="<"]' : '[data-k="<"]';
+  else if (e.key === "Enter") sel = money ? '[data-mk="save"]' : ".save";
+  if (!sel) return;
+  e.preventDefault();
+  const b = pad.querySelector(sel);
+  if (b && !b.disabled) b.click();
+});
 $("#search").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.s) { SQ.t = d.s; renderSearch(); } else if (d.sp) { SQ.per = d.sp; renderSearch(); }
   else if (d.sc !== undefined) { SQ.cat = SQ.cat === d.sc ? "" : d.sc; renderSearch(); }
   else if (d.sid) { const tx = S.tx.find(t => t.id === d.sid); if (tx) openAdd(tx); }
 });
-$("#srchBtn").onclick = () => { renderSearch(); showPage($("#search")); $("#sq").focus(); };
+$("#srchBtn").onclick = () => { SQ.q = ""; $("#sq").value = ""; renderSearch(); showPage($("#search")); $("#sq").focus(); };
 const baseRender = render;
 render = function () { baseRender.apply(this, arguments); if ($("#search").classList.contains("open")) renderSearch(); };
 
@@ -2094,7 +2100,6 @@ $("#list").onclick = e => {
 };
 $("#bl").onclick = () => { if (type === "expense" && range === "1M") openBudget(); };
 $("#fab").onclick = () => openAdd();
-$("#dailyBtn").onclick = dailyReminder;
 $("#menuBtn").onclick = () => openPage("insights");
 $("#walletBtn").onclick = () => openPage("settings");
 addEventListener("resize", render);
@@ -2245,10 +2250,15 @@ function renderReminders() {
     const when = left < 0 ? "Overdue · was due " + dLabel(d) : left === 0 ? "Due today" : "Due " + dLabel(d);
     return '<button class="remRow' + (left < 0 ? " late" : left === 0 ? " today" : "") + '" data-rem-loan="' + esc(l.id) + '"><span class="badge">' + d.slice(8) + "<small>" + mname(d, { month: "short" }).toUpperCase() + '</small></span><span class="nm"><b>' + esc(l.name) + "</b><small>" + when + '</small></span><span class="amt">' + sfmt(l.emi) + "</span></button>";
   }).join("");
-  const mon = mname(t, { month: "short" }).toUpperCase();
-  const goalRows = S.goals.filter(g => !g.completed && ivAsk(g.id)).map(g => {
-    const tpl = ivTemplate(g.id);
-    return '<button class="remRow" data-rem-goal="' + esc(g.id) + '"><span class="badge">' + mon + '</span><span class="nm"><b>' + esc(g.name) + "</b><small>Did you make an investment this month?</small></span><span class=\"amt\">" + (tpl ? "Last " + sfmt(tpl.amt) : "") + "</span></button>";
+  const goalItems = S.goals.filter(g => !g.completed).map(g => {
+    const last = S.gent.filter(e => e.gid === g.id && e.kind === "add").sort((x, y) => y.date.localeCompare(x.date) || (y.u || 0) - (x.u || 0))[0] || null;
+    return { g, last, d: last ? ldAdd(last.date, 1) : null }; // the next savings date: one month after the most recent saving
+  }).sort((x, y) => ((x.d || "~") < (y.d || "~") ? -1 : (x.d || "~") > (y.d || "~") ? 1 : 0));
+  const goalRows = goalItems.map(({ g, last, d }) => {
+    if (!d) return '<button class="remRow" data-rem-goal="' + esc(g.id) + '"><span class="badge">—</span><span class="nm"><b>' + esc(g.name) + "</b><small>No savings yet</small></span><span class=\"amt\"></span></button>";
+    const left = dayNum(d) - dayNum(t);
+    const when = left < 0 ? "Overdue · was due " + dLabel(d) : left === 0 ? "Due today" : "Due " + dLabel(d);
+    return '<button class="remRow' + (left < 0 ? " late" : left === 0 ? " today" : "") + '" data-rem-goal="' + esc(g.id) + '"><span class="badge">' + d.slice(8) + "<small>" + mname(d, { month: "short" }).toUpperCase() + '</small></span><span class="nm"><b>' + esc(g.name) + "</b><small>" + when + '</small></span><span class="amt">' + sfmt(last.amt) + "</span></button>";
   }).join("");
   let html = "";
   if (loanRows) html += '<div class="shd"><span>LOANS</span></div><div class="remCard">' + loanRows + "</div>";
