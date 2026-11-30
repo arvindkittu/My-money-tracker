@@ -720,7 +720,7 @@ body{overflow:hidden;overflow:clip}
 #dueBox .soonAmt{font-size:14px;font-weight:500;color:#cfcfcf}
 #dueBox .ask{margin-top:4px;padding-top:12px;border-top:1px solid #202020}
 /* Savings tab, as in the reference recording: completed goals, goal reached and completed states, the where picker, the reached jar */
-.cmpHead{display:flex;justify-content:space-between;align-items:center;margin:22px 20px 8px}
+.cmpHead{display:flex;justify-content:space-between;align-items:center;margin:22px 0 8px}
 .cmpHead .chev{font-size:20px;color:#636366;display:inline-block;transition:transform .2s}
 .cmpHead .chev.up{transform:rotate(90deg)}
 .crow .swc{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-radius:28px;background:#141414;color:#fff;font-size:15px}
@@ -737,12 +737,14 @@ body{overflow:hidden;overflow:clip}
 .gre{background:none;border:0;color:#8e8e93;font:inherit;font-size:14px;padding:0}
 .greach{display:flex;justify-content:space-between;align-items:center;margin:4px 20px 18px;padding:14px 18px;border-radius:24px;background:#0e2216;font-size:14px;color:#cfcfcf}
 .gmark{background:none;border:0;color:#fff;font:inherit;font-size:14px;font-weight:600;padding:0}
-.wpick{cursor:pointer}
+.gwcard{background:#1c1c1e;border-radius:22px;margin:6px 0 8px;padding:12px 0 10px}
+.wpick{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 18px;font-size:15px;cursor:pointer}
 .wpick b{color:#fff;font-weight:400}
-.wlist{display:flex;flex-direction:column;gap:8px;margin:2px 0 10px}
-.wlist[hidden]{display:none}
-.wopt{height:44px;border:0;border-radius:22px;background:#1f1f1f;color:#8e8e93;font-family:inherit;font-size:15px}
-.wopt.on{background:#2c2c2e;color:#fff;font-weight:600}
+.wpick b.nv{color:#8e8e93}
+.gwh{position:relative;height:96px;box-sizing:border-box;padding:32px 12px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.gwh::-webkit-scrollbar{display:none}
+.wopt{display:block;width:100%;height:32px;margin:0;padding:0;border:0;border-radius:16px;background:transparent;color:#fff;font-family:inherit;font-size:16px;line-height:32px;text-align:center;opacity:.3;scroll-snap-align:center}
+.wopt.on{background:#2c2c2e;font-size:17px;font-weight:500}
 #jarfx .jbox.reached svg *{stroke:#4ade80!important}
 #jarfx .jok{color:#4ade80;font-size:14px;margin-top:8px;text-align:center}
 #jarfx .cf{position:fixed;width:7px;height:7px;border-radius:2px;pointer-events:none;animation:cfly 1.7s ease-out forwards}
@@ -772,6 +774,8 @@ body{overflow:hidden;overflow:clip}
 #jarfx .cf.dot{width:6px;height:6px;border-radius:50%}
 #jarfx{background:rgba(0,0,0,.94)}
 body.jarOn .chv,body.jarOn .chm{visibility:hidden}
+/* the chart's edges fade, so a month sliding in or out does not look cut; bar heights never change while scrolling */
+.chs{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 26px,#000 calc(100% - 26px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 26px,#000 calc(100% - 26px),transparent 100%)}
 </style></head><body>
 <div id="stage"><header>
 <button id="walletBtn" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h11v3M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6a2 2 0 0 1-2-1zM16 13.5h2"/></svg></button>
@@ -802,7 +806,7 @@ body.jarOn .chv,body.jarOn .chm{visibility:hidden}
 <label class="menu" id="impL">Import Data<input type="file" id="imp" accept=".json,application/json" hidden></label>
 <button class="menu" id="lo" hidden>Log Out</button>
 <button class="menu red" id="er">Erase Data</button>
-</div><div class="ver">v2.3.55</div></section>
+</div><div class="ver">v2.3.57</div></section>
 
 <section class="page" id="search"><div class="top"><button data-close aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input id="sq" class="fi sin" type="search" placeholder="Search description, category or amount" autocomplete="off" autocapitalize="off" enterkeyhint="search"></div>
 <div class="seg" id="sType"><button data-s="all" class="on">All</button><button data-s="expense">Expense</button><button data-s="income">Income</button></div>
