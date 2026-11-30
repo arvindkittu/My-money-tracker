@@ -776,6 +776,23 @@ body{overflow:hidden;overflow:clip}
 body.jarOn .chv,body.jarOn .chm{visibility:hidden}
 /* the chart's edges fade, so a month sliding in or out does not look cut; bar heights never change while scrolling */
 .chs{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 26px,#000 calc(100% - 26px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 26px,#000 calc(100% - 26px),transparent 100%)}
+/* v2.3.58: the Reminder page (loan EMI dates and this month's savings questions), its bell icon, and the Log in and Create ID pages */
+#remBtn{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9'/%3E%3Cpath d='M13.73 21a2 2 0 0 1-3.46 0'/%3E%3C/svg%3E")}
+.remCard{background:#151515;border-radius:28px;padding:4px 18px;margin:0 0 6px}
+.remRow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 0;border-top:1px solid #202020;text-align:left}
+.remCard .remRow:first-child{border-top:0}
+.remRow .nm{flex:1;min-width:0}
+.remRow .nm b{display:block;font-weight:500;font-size:14px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.remRow .nm small{display:block;margin-top:2px;font-size:12px;color:#8e8e93}
+.remRow .amt{font-size:14px;font-weight:500;color:#cfcfcf;white-space:nowrap}
+.remRow.late .nm small{color:var(--red)}
+.remRow.today .nm small{color:var(--grn)}
+.remEmpty{text-align:center;color:var(--mut);padding:60px 10px}
+.remCal{display:block;margin:24px auto 0;padding:13px 22px;border-radius:24px;background:#1f1f1f;color:#fff;font-size:14px}
+.remCal[hidden]{display:none}
+/* v2.3.58: short windows (installed Android and Windows apps, small browser windows) get a slightly smaller keypad so the add sheet fits; iPhone is never marked short */
+html.short .sheet:has(#note),html.short .sheet:has(#amt){top:14%}
+html.short .keys button{height:52px}
 </style></head><body>
 <div id="stage"><header>
 <button id="walletBtn" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h11v3M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6a2 2 0 0 1-2-1zM16 13.5h2"/></svg></button>
@@ -797,21 +814,22 @@ body.jarOn .chv,body.jarOn .chm{visibility:hidden}
 <section class="page" id="settings"><div class="top"><button data-close aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="ttl">Settings</span></div>
 <div class="av"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></div><button class="nm" id="nm"></button><div class="em">Data is stored on this device</div>
 <div class="mlist">
-<button class="menu" id="acct">Sign in to sync</button>
-<button class="menu" id="rcBtn">Recurring</button>
+<button class="menu" id="acct">Log in to sync</button>
 <button class="menu" id="dailyBtn">Daily reminder<span class="rv" id="dailyVal">Off</span></button>
-<button class="menu" id="emiBtn">EMI reminders<span class="rv" id="emiVal">None</span></button>
+<button class="menu" id="remBtn">Reminder</button>
 <button class="menu" id="bk">Backup Data</button>
 <button class="menu" id="csvBtn">Export CSV</button>
 <label class="menu" id="impL">Import Data<input type="file" id="imp" accept=".json,application/json" hidden></label>
 <button class="menu" id="lo" hidden>Log Out</button>
 <button class="menu red" id="er">Erase Data</button>
-</div><div class="ver">v2.3.57</div></section>
+</div><div class="ver">v2.3.58</div></section>
 
 <section class="page" id="search"><div class="top"><button data-close aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input id="sq" class="fi sin" type="search" placeholder="Search description, category or amount" autocomplete="off" autocapitalize="off" enterkeyhint="search"></div>
 <div class="seg" id="sType"><button data-s="all" class="on">All</button><button data-s="expense">Expense</button><button data-s="income">Income</button></div>
 <div class="fl" id="sPer"></div><div class="fl" id="sCat"></div><div id="sSum"></div><div id="sList"></div></section>
 <div id="scrim"></div><div class="sheet" id="sheet"></div>
+<section class="page" id="reminders"><div class="top"><button data-close aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="ttl">Reminders</span></div>
+<div id="remBody"></div><button class="remCal" id="remCal">Add EMI dates to Calendar</button></section>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <div id="jarfx"><div class="jbox"><svg viewBox="0 0 98 156"><path d="M16 4H82L92 20V142Q92 152 82 152H16Q6 152 6 142V20Z" fill="rgba(255,255,255,.02)" stroke="#4a4a4a" stroke-width="3" stroke-linejoin="round"/></svg><div class="jv"></div></div><div class="jn"></div><div class="jt"></div></div>
 <div id="cfm"><div class="cfmbox"><b></b><p></p><button></button></div></div>
